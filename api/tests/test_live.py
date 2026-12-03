@@ -429,7 +429,7 @@ class TestLaSession:
     def test_le_format_du_telephone_la_voix_et_les_outils_delegues(self, tenant, monkeypatch, cerveau_openai):
         monkeypatch.setenv("GPT_LIVE_VOIX", "cedar")
         config = live.configuration(tenant, "PROMPT")
-        assert config["model"] == "gpt-live-1"
+        assert config["model"] == "gpt-live-1.1"
         assert config["audio"] == {"format": {"type": "audio/pcmu", "rate": 8000},
                                    "output": {"voice": "cedar"}}
         delegation = config["delegation"]
@@ -562,7 +562,7 @@ class TestUnAppel:
         ligne = _ligne("CA-live-outil")
         assert ligne["reservation_id"] == resa[0]["id"]
         journal = json.loads(ligne["journal"])
-        assert journal["voix"] == {"fournisseur": "gpt-live", "voix": "marin", "modele": "gpt-live-1",
+        assert journal["voix"] == {"fournisseur": "gpt-live", "voix": "marin", "modele": "gpt-live-1.1",
                                    "arriere_plan": "gpt-6-luna", "cerveau": "openai"}
         assert journal["consommation"] == {"generations": 1, "jetons_entree": 4200, "jetons_cache": 4000,
                                            "jetons_sortie": 60, "secondes_voix": 42.0,
