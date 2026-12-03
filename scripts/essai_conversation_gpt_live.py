@@ -54,7 +54,7 @@ async def dire_les_repliques() -> None:
         async with connect("wss://api.openai.com/v1/live/sessions", max_size=None,
                            additional_headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY'].strip()}"}) as ws:
             await ws.send(json.dumps({"type": "session.start", "session": {
-                "model": "gpt-live-1",
+                "model": "gpt-live-1.1",
                 "instructions": "Tu es un client qui téléphone à un restaurant. Tu dis exactement la "
                                 "phrase qu'on te donne, d'un ton naturel, en français, et rien d'autre.",
                 "audio": {"format": {"type": "audio/pcmu", "rate": 8000}, "output": {"voice": "ash"}}}}))

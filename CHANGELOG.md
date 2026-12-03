@@ -7,6 +7,14 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — GPT-Live passe en 1.1 (03/12/2026, ASSISTANTE-195)
+
+### Modifié
+- Les appels servis par GPT-Live ouvrent leur session avec `gpt-live-1.1` au lieu de
+  `gpt-live-1`, que OpenAI a déprécié (arrêt le 01/06/2027). Même route, même prix à la
+  minute ; la fiche du modèle annonce une transcription plus juste et un accent plus stable.
+  Le journal de chaque appel porte le nouveau nom de modèle. Les scripts d'essai suivent.
+
 ## Non publiée — Retrait de Moshi (28/11/2026, ASSISTANTE-103)
 
 ### Retiré

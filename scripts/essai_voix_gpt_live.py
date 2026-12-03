@@ -55,7 +55,7 @@ async def essayer(voix: str, sonde: bool) -> dict:
         async with connect(URL, additional_headers={"Authorization": f"Bearer {CLE}"},
                            open_timeout=20, max_size=None) as ws:
             await ws.send(json.dumps({"type": "session.start", "session": {
-                "model": "gpt-live-1",
+                "model": "gpt-live-1.1",
                 "audio": {"format": {"type": "audio/pcm", "rate": 24000}, "output": {"voice": voix}},
                 "instructions": CONSIGNES, "input": []}}))
 
