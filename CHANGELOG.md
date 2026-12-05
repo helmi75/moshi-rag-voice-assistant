@@ -7,6 +7,29 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Retrait de resOS (05/12/2026, ASSISTANTE-204)
+
+### Retiré
+- Décision de Helmi : aucun restaurant n'utilise resOS. Vérifié en lecture seule le
+  05/12/2026 : aucun établissement en `resos` ni en `resos_demo`, en production (3, tous
+  `interne`) comme en préproduction (6, carnet par défaut).
+- Le connecteur resOS, le faux resOS de démonstration (`bac_a_sable.py`), son coupe-circuit
+  (`sante.py`), la page « Carnet resOS » et ses gabarits, le choix du carnet dans la fiche,
+  les horaires lus dans resOS, les demandes « à valider » du calendrier et de la fiche, l'e-mail
+  « resOS ne répond pas », le contrôle de supervision « Carnet resOS » (20 contrôles au lieu
+  de 21), la variable `RESOS_API_KEYS` (et `RESOS_API_URL`), `docs/RESOS.md`, la ligne
+  « Déjà sur resOS ? » du site, et les garde-fous de mutation propres à resOS.
+
+### Modifié
+- `connecteurs.pour` rend toujours notre carnet. L'interface `Connecteur` et ses trois
+  exceptions restent : c'est le contrat d'un prochain carnet externe, et `run_tool` garde sa
+  réponse prudente (« n'annonce rien comme enregistré »).
+- Migration v26 : un établissement resté sur `resos` ou `resos_demo` repasse sur `interne`.
+  La colonne `booking_provider` reste en base, comme `calls.reservation_externe` pour
+  l'historique.
+- Deux tests de la feuille de style de l'admin, qui vivaient dans les tests resOS, passent
+  dans `test_theme.py` avec leurs garde-fous.
+
 ## Non publiée — Moins de récapitulatifs, plus naturels (05/12/2026, ASSISTANTE-203)
 
 ### Modifié

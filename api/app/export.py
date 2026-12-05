@@ -112,7 +112,6 @@ def _wav(tenant_id: int, call_id: int) -> bytes | None:
 
 def _lisez_moi(tenant: dict, nb_audio: int) -> str:
     quand = horloge.maintenant().strftime("%d/%m/%Y à %H:%M")
-    resos = (tenant.get("booking_provider") or "").startswith("resos")
     lignes = [
         f"Export des données de « {tenant['name']} » — {quand} (heure de Paris)",
         "",
@@ -132,9 +131,6 @@ def _lisez_moi(tenant: dict, nb_audio: int) -> str:
         "Les fichiers CSV se séparent par « ; » et s'ouvrent directement dans Excel. Les "
         "dates sont en UTC (heure de Paris moins une ou deux heures).",
     ]
-    if resos:
-        lignes += ["", "Cet établissement tient ses réservations chez resOS : elles font foi "
-                   "là-bas. Seules celles de notre table sont jointes ici."]
     return "\r\n".join(lignes) + "\r\n"
 
 

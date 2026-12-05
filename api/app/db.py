@@ -408,6 +408,14 @@ ALTER TABLE tenants ADD COLUMN sms_plafond INTEGER;
 ALTER TABLE calls ADD COLUMN sms_envoyes INTEGER;
 UPDATE calls SET sms_envoyes = 1 WHERE cout_sms > 0;
 """,
+    # v26 — ASSISTANTE-204 : resOS est retiré du code, aucun restaurant ne s'en servait
+    #  (vérifié le 05/12/2026 en production et en préproduction). Un établissement resté
+    #  sur resOS ou sur son faux resOS retombe sur notre carnet. La colonne reste : une
+    #  migration livrée ne se défait pas, et `calls.reservation_externe` garde l'historique.
+    """
+UPDATE tenants SET booking_provider = 'interne'
+WHERE booking_provider IN ('resos', 'resos_demo');
+""",
 ]
 
 

@@ -365,11 +365,10 @@ def accueil(tenant: Tenant) -> str:
 
 async def preparer(tenant: Tenant, caller_number: Optional[str],
                    demonstration: bool = False) -> tuple[Tenant, str]:
-    """L'établissement tel que l'appel le voit (horaires du carnet) et son prompt système,
-    comme le fait `bot.run_bot` : même fiche, mêmes règles, même nom du dernier passage."""
+    """L'établissement tel que l'appel le voit et son prompt système, comme le fait
+    `bot.run_bot` : même fiche, mêmes règles, même nom du dernier passage."""
     from .. import connecteurs
 
-    tenant = connecteurs.avec_horaires_du_carnet(tenant)
     nom_connu = None
     if caller_number:
         try:

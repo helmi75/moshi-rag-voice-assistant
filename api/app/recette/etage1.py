@@ -25,7 +25,7 @@ def preparer_l_environnement() -> str:
     dossier = tempfile.mkdtemp(prefix="recette-")
     os.environ.update({
         "DB_PATH": f"{dossier}/essai.db", "TWILIO_SIGNATURE": "off", "SMTP_HOST": "",
-        "ENREGISTREMENT_APPELS": "0", "RESUME_APPELS": "0", "RESOS_API_KEYS": "",
+        "ENREGISTREMENT_APPELS": "0", "RESUME_APPELS": "0",
         "RECETTE_ETABLISSEMENT": "", "GREETING_CACHE_DIR": f"{dossier}/accueils",
         "RECETTE_REPLIQUES_DIR": os.getenv("RECETTE_REPLIQUES_DIR") or f"{dossier}/repliques",
     })
@@ -41,7 +41,7 @@ def _etablissement(moteur: str):
     return tenants.update_tenant(
         tenant.id, greeting=scenarios.ACCUEIL, greeting_customized=1,
         knowledge_base=scenarios.FICHE, opening_hours=json.dumps(scenarios.HORAIRES),
-        moteur_voix=moteur, booking_provider=None, notify_email=None)
+        moteur_voix=moteur, notify_email=None)
 
 
 async def _appel(scenario, repliques: list[bytes], call_sid: str, appelant: str) -> list[int]:

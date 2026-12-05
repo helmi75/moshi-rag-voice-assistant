@@ -178,9 +178,6 @@ services:
       # 19/09/2026 ils n'étaient pas listés : posés dans le .env (env.example en documente
       # plusieurs), ils n'avaient AUCUN effet. Un test exige que toute variable lue par
       # l'application figure dans ce fichier (test_supervision.py::TestCablage).
-      # Carnet resOS (app/connecteurs/resos.py) : RESOS_API_KEYS="<id établissement>=<clé>,…".
-      RESOS_API_KEYS:
-      RESOS_API_URL:
       GREETING_CACHE_DIR:
       REPONSE_ANTICIPEE:
       USER_IDLE_TIMEOUT:

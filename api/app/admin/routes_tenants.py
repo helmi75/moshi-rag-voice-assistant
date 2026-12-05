@@ -10,8 +10,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from loguru import logger
 from starlette.background import BackgroundTask
 
-from .. import connecteurs, db, export, horloge, plans, sms, taches, tenants, users
-from ..connecteurs import resos
+from .. import db, export, horloge, plans, sms, taches, tenants, users
 from ..users import User
 from ..voice import live
 from . import deps
@@ -34,21 +33,6 @@ _SEPARATEURS = re.compile(r"[\s.\-()]")
 # de moins en moins bien. 12 000 caractères ≈ 3 000 tokens ; la base démo en fait 600.
 KB_MAX = 12_000
 deps.templates.env.globals["KB_MAX"] = KB_MAX
-# La fiche dit si la clé resOS de l'établissement est posée — jamais sa valeur : elle
-# vit dans le .env du serveur (RESOS_API_KEYS), pas dans un formulaire.
-deps.templates.env.globals["cle_resos_posee"] = lambda tenant_id: bool(resos.cle_pour(tenant_id))
-
-
-def _carnet_resos(tenant_id) -> bool:
-    """Le menu montre « Carnet resOS » au restaurateur seulement s'il en a un."""
-    try:
-        tenant = tenants.get_by_id(int(tenant_id))
-    except (TypeError, ValueError):
-        return False
-    return tenant is not None and connecteurs.est_resos(tenant)
-
-
-deps.templates.env.globals["carnet_resos"] = _carnet_resos
 
 
 def _essai_secours(tenant_id: int) -> bool:
@@ -212,7 +196,6 @@ async def tenant_create(
     knowledge_base: str = Form(""),
     plan: Optional[str] = Form(None),
     notify_email: Optional[str] = Form(None),
-    booking_provider: Optional[str] = Form(None),
     numero_secours: Optional[str] = Form(None),
     moteur_voix: Optional[str] = Form(None),
 ):
@@ -243,8 +226,6 @@ async def tenant_create(
     # naîtrait sur la formule par défaut sans que personne ne l'ait décidé.
     if plans.get(plan) is not None:
         await db.hors_boucle(tenants.update_tenant, tenant.id, plan=plan)
-    if booking_provider in connecteurs.FOURNISSEURS:
-        await db.hors_boucle(tenants.update_tenant, tenant.id, booking_provider=booking_provider)
     if moteur_voix in live.MOTEURS:
         await db.hors_boucle(tenants.update_tenant, tenant.id, moteur_voix=moteur_voix)
     if adresse:
@@ -301,7 +282,6 @@ async def tenant_update(
     knowledge_base: Optional[str] = Form(None),
     plan: Optional[str] = Form(None),
     notify_email: Optional[str] = Form(None),
-    booking_provider: Optional[str] = Form(None),
     numero_secours: Optional[str] = Form(None),
     moteur_voix: Optional[str] = Form(None),
 ):
@@ -376,10 +356,6 @@ async def tenant_update(
     # donc pas inscrire un plafond que personne n'a vendu.
     if user.is_superadmin and plans.get(plan) is not None:
         fields["plan"] = plan
-    # Le carnet aussi : il décide où partent les réservations du restaurant. Une valeur
-    # hors liste est ignorée, jamais écrite.
-    if user.is_superadmin and not demo and booking_provider in connecteurs.FOURNISSEURS:
-        fields["booking_provider"] = booking_provider
     # Le moteur de l'appel aussi : GPT-Live coûte le double à la minute et envoie la voix
     # des clients chez OpenAI. C'est une décision de l'exploitant, pas du restaurateur.
     if user.is_superadmin and moteur_voix in live.MOTEURS:

@@ -443,7 +443,6 @@ a pu fuir avec la machine.
 | `TELEGRAM_BOT_TOKEN` | @BotFather, `/revoke` puis `/token` |
 | `SENTRY_DSN` | Sentry, réglages du projet, Client Keys |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | Le fournisseur du stockage objet. Il faut ces clés **avant** l'étape 6 : elles seules ouvrent la réplique |
-| `RESOS_API_KEYS` | Chaque restaurant les crée dans son resOS : à redemander (`docs/RESOS.md`) |
 
 ## Le site sur helmane.fr (ASSISTANTE-186)
 

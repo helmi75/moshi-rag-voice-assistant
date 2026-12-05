@@ -13,7 +13,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import calls, connecteurs, reservations, tenants, users
-from app.connecteurs import bac_a_sable, sante
 from app.main import app
 
 JOUR = "2030-03-13"
@@ -215,60 +214,3 @@ class TestUnRestaurateurChezLui:
         resa = reservations.create_reservation(tenant.id, "Durand", JOUR, "20:00", 2)
         page = _client().get(_fiche(tenant, resa["id"]))
         assert page.status_code == 200 and "Chez Fiche" in page.text
-
-
-class TestResos:
-    @pytest.fixture()
-    def demo(self):
-        sante.reinitialiser()
-        bac_a_sable.oublier_tout()
-        tenant = tenants.create_tenant("Fiche resOS", f"+3362{id(object()) % 10_000_000:07d}")
-        tenants.update_tenant(tenant.id, booking_provider=connecteurs.RESOS_DEMO)
-        etat = bac_a_sable.etat_pour(tenant.id)
-        etat.reservations.clear()
-        yield tenants.get_by_id(tenant.id), etat
-        tenants.delete_tenant(tenant.id)
-        (bac_a_sable.dossier() / f"etablissement{tenant.id}.json").unlink(missing_ok=True)
-        bac_a_sable.oublier_tout()
-        sante.reinitialiser()
-
-    def test_la_fiche_lit_resos_et_retrouve_l_appel(self, demo):
-        tenant, etat = demo
-        ref = etat.reserver(date=JOUR, time="20:00", people=4, nom="Lefèvre",
-                            phone=CLIENT, status="request")
-        _appel(tenant, ref, phrase="Pour quatre personnes, au nom de Lefèvre.")
-        client = _client()
-        jour = client.get(f"/admin/reservations?vue=jour&jour={JOUR}&tenant_id={tenant.id}")
-        assert _fiche(tenant, ref) in jour.text
-        texte = client.get(_fiche(tenant, ref)).text.replace("&#39;", "'")
-        assert "Lefèvre" in texte and "À valider" in texte
-        assert "Pour quatre personnes, au nom de Lefèvre." in texte
-        assert "Son historique est dans resOS." in texte
-        assert "Demande de réservation envoyée à resOS" not in texte
-
-    def test_sans_appel_la_fiche_resos_ne_dit_pas_hors_de_l_assistante(self, demo):
-        tenant, etat = demo
-        ref = etat.reserver(date=JOUR, time="20:00", nom="Lefèvre")
-        texte = _client().get(_fiche(tenant, ref)).text.replace("&#39;", "'")
-        assert "Aucun appel rattaché" in texte
-        assert "hors de l'assistante" not in texte and "directement dans resOS" not in texte
-
-    def test_un_identifiant_refuse_par_resos_est_introuvable(self, demo, monkeypatch):
-        """resOS a lu la demande et l'a rejetée (4xx) : ce n'est pas une panne, et
-        « réessayez dans un instant » ferait réessayer pour rien."""
-        from app.connecteurs.resos import ConnecteurResos
-
-        async def refuse(self, reservation_id):
-            raise connecteurs.Refus("identifiant mal formé")
-
-        monkeypatch.setattr(ConnecteurResos, "lire", refuse)
-        tenant, _ = demo
-        page = _client().get(_fiche(tenant, "abc"))
-        assert page.status_code == 404 and "injoignable" not in page.text
-
-    def test_resos_injoignable(self, demo):
-        tenant, etat = demo
-        ref = etat.reserver(date=JOUR, time="20:00", nom="Lefèvre")
-        etat.simuler("panne")
-        page = _client().get(_fiche(tenant, ref))
-        assert page.status_code == 502 and "Carnet resOS injoignable" in page.text

@@ -202,28 +202,6 @@ Maintenant il dit lequel des quatre maillons l'a produit.
 « lundi 20 h » était pris un jour de fermeture. **S1 conditionne S2** : tant qu'une seule
 requête est refusée en `log`, ne pas passer en `enforce` — ce serait couper la ligne.
 
-## R. resOS en bac à sable — SCRUM-84 à 87 et 93, sans clé ni abonnement
-
-Préparer : fiche de l'établissement → **Carnet de réservations : resOS — bac à sable**, puis
-ouvrir la page **Carnet resOS** du menu. Elle se rafraîchit toute seule toutes les 5 s :
-la laisser ouverte pendant les appels.
-
-| # | Test | Attendu | ✅/❌ |
-|---|---|---|---|
-| R1 | Appeler, demander une table pour demain 20 h | Elle dit « demande transmise au restaurant », **jamais « confirmé »** ; la ligne apparaît en « À valider », source « Téléphone (assistante) » | |
-| R2 | Sur la page : **Valider** | La ligne passe en « Validée » | |
-| R3 | Rappeler du même numéro : « je voudrais passer à 4 personnes » | Elle retrouve la réservation ; la ligne affiche 4 couverts | |
-| R4 | Rappeler : « je voudrais annuler » | La ligne passe en « Annulée » | |
-| R5 | Réglages : 0 table par créneau. Appeler | « Complet » : elle **propose d'autres horaires** (ou un autre jour), n'enregistre rien | |
-| R6 | Réglages : cocher le jour de demain dans « Jours fermés ». Appeler pour demain | Elle refuse ce jour-là ; « Ce que l'IA sait » l'affiche fermé, **en lecture seule** (horaires lus dans resOS) | |
-| R7 | Bouton **« resOS en panne »** (bandeau rouge en haut de la page). Appeler et demander une table | Elle **n'annonce rien** comme enregistré et prend un message ; le journal de la page montre les 503 en rouge ; e-mail « resOS ne répond pas » (si le SMTP est réglé) ; `/supervision` → « Carnet resOS » en attention (bac à sable) | |
-| R8 | Pendant la même panne, redemander dans le même appel | Réponse immédiate, sans nouveau blanc de 4 s (coupe-circuit) | |
-| R9 | Bouton **« resOS fonctionne »** (confirmation verte), rappeler | Tout refonctionne tout de suite | |
-| R10 | Bouton **« resOS lent »**. Appeler | Même comportement que R7, après 4 s d'attente au plus. Sans retour à « resOS fonctionne », arrêt automatique au bout de 30 min | |
-
-**R1 est le test qui compte** : une réservation que l'assistante annonce et que le carnet ne
-contient pas est la seule faute impardonnable de toute l'intégration.
-
 ## V. Les voix Mistral (Voxtral) — SCRUM-94, SCRUM-99
 
 Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
@@ -258,7 +236,7 @@ Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
 | P10 | Réservations → Semaine | Chaque réservation à son heure : heure, couverts, nom ; annulées barrées | |
 | P11 | Réservations → Jour → Modifier l'heure d'une réservation | La page se recharge, la réservation est à sa nouvelle heure | |
 | P12 | Réservations **sur téléphone** | S'ouvre sur la vue du **jour** | |
-| P13 | Établissement en resOS (bac à sable) → Réservations | Les demandes apparaissent « À valider » ; pas de bouton Modifier : resOS fait foi | |
+| P13 🤖 | Retrait de resOS (ASSISTANTE-204) : suite de tests ; puis, après le déploiement, ouvrir la fiche d'un établissement, « Ce que l'IA sait », Réservations et `/supervision` | Plus de menu « Carnet resOS », plus de choix « Carnet de réservations » dans la fiche ; les horaires se modifient ; le calendrier n'affiche ni « à valider » ni « Carnet incomplet » ; `/supervision` compte 20 contrôles, sans « Carnet resOS » ; `/admin/tenants/<id>/resos` répond 404 ; aucun établissement en `resos` en base (migration v26) | |
 | P14 | Super-admin → Réservations → « Tous les établissements », puis un seul | Tout le parc (le nom sur chaque carte), puis ce seul établissement | |
 | P15 | Barre latérale (ou barre du haut sur téléphone) : **Sombre**, puis **Clair**, puis **Comme l'appareil** | La page bascule aussitôt, sans rechargement ; le choix tient d'une page à l'autre et après déconnexion (ASSISTANTE-114) | |
 | P16 | Thème **Sombre** : parcourir Salle de contrôle, Appels, Réservations, une fiche | Tout est lisible : graphiques, calendrier, cartes, encadrés | |

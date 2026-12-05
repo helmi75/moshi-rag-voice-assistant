@@ -29,13 +29,6 @@
   {% endif %}
   <p class="card-sub">Hors de ces plages, l'assistante refuse la réservation et propose le
      créneau ouvert le plus proche.</p>
-  {% if source_resos %}
-  <div class="callout" style="margin-top: .8rem">
-    <b>Horaires lus dans resOS</b>
-    Pour cet établissement, c'est resOS qui fait foi : l'assistante applique les horaires
-    ci-dessus, relus toutes les 10 minutes. Ils se changent dans resOS.
-  </div>
-  {% else %}
   <details {% if erreurs_horaires %}open{% endif %} style="margin-top: .8rem">
     <summary>Modifier les horaires</summary>
     <form method="post" action="/admin/tenants/{{ tenant.id }}/horaires" style="margin-top: .8rem">
@@ -79,7 +72,6 @@
       <button type="submit" style="width: auto">Enregistrer les horaires</button>
     </form>
   </details>
-  {% endif %}
 </article>
 
 {% include "tenants/_fiches.html" %}

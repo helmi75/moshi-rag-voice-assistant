@@ -368,3 +368,55 @@ class TestLeMenuDuTelephone:
 
     def test_la_page_de_connexion_n_a_pas_de_menu(self):
         assert "data-menu" not in TestClient(app).get("/admin/login").text
+
+
+class TestLesCasesACocher:
+    """Repris de l'ancien test du carnet resOS (retiré par ASSISTANTE-204) : les cases à
+    cocher servent aussi aux jours fermés des horaires et aux réglages de la fiche."""
+
+    @staticmethod
+    def _css() -> str:
+        import pathlib
+
+        return (pathlib.Path(__file__).resolve().parents[1] / "app" / "admin" / "static"
+                / "admin.css").read_text(encoding="utf-8")
+
+    def test_une_case_a_cocher_est_carree(self):
+        """Le rayon du thème (pensé pour les boutons en pilule) rendait les cases rondes :
+        on les prenait pour des boutons radio (27/09/2026, jours fermés)."""
+        import re
+
+        assert re.search(r'input\[type="checkbox"\]:not\(\[role="switch"\]\)\s*\{\s*border-radius:\s*\.3rem',
+                         self._css())
+
+    def test_une_case_cochee_garde_sa_coche(self):
+        """Le `background: … !important` imposé à tous les champs effaçait la coche des
+        cases (le fond porte l'icône) : un état invisible, sur les jours fermés."""
+        import re
+
+        # Sans les commentaires : placé juste avant la règle, le commentaire devenait le
+        # début du « sélecteur » lu ici, et ce test ne voyait plus rien (le garde-fou de
+        # mutation l'a prouvé).
+        css = re.sub(r"/\*.*?\*/", "", self._css(), flags=re.S)
+        vues = 0
+        for regle in re.finditer(r"([^{}]+)\{([^}]*)\}", css):
+            selecteurs, corps = regle.group(1), regle.group(2)
+            if "background" in corps and "!important" in corps:
+                for selecteur in selecteurs.split(","):
+                    selecteur = selecteur.strip()
+                    if selecteur.startswith("input") and ":focus" not in selecteur:
+                        vues += 1
+                        assert 'not([type="checkbox"])' in selecteur, selecteur
+        assert vues, "aucune règle de champ trouvée : ce test ne vérifie plus rien"
+
+    def test_les_fichiers_statiques_portent_leur_empreinte(self):
+        """27/09/2026 : la correction des cases était en ligne, la capture de Helmi
+        montrait encore l'ancienne page — le navigateur gardait l'ancienne feuille de
+        style. L'adresse change avec le contenu : un correctif atteint le navigateur."""
+        from app.admin import deps
+
+        page = TestClient(app).get("/admin/login").text
+        for nom in ("pico.min.css", "admin.css"):
+            assert f'/admin/static/{nom}?v=' in page, nom
+        attendu = deps._empreinte("admin.css")
+        assert len(attendu) == 10 and f"admin.css?v={attendu}" in page
