@@ -1,19 +1,8 @@
 {% extends "base.html" %}
 {# La fiche d'une réservation (ASSISTANTE-116) : la réservation, le client, la
    conversation. On y arrive en cliquant une carte de la vue du jour. #}
-{% block title %}{{ "Réservation de " ~ (resa.customer_name or "sans nom") if resa else "Réservation" }}{% endblock %}
+{% block title %}{{ "Réservation de " ~ (resa.customer_name or "sans nom") }}{% endblock %}
 {% block content %}
-{% if not resa %}
-<div class="page-head">
-  <div>
-    <p class="eyebrow"><a href="/admin/reservations">← Réservations</a></p>
-    <h1>Réservation</h1>
-  </div>
-</div>
-<div class="callout" style="background: var(--app-bad-soft)">
-  <b>Carnet resOS injoignable</b> {{ erreur }} Réessayez dans un instant.
-</div>
-{% else %}
 <div class="page-head">
   <div>
     <p class="eyebrow"><a href="{{ retour }}">← {{ quand }}</a></p> {#- nosemgrep: var-in-href — adresse construite par le serveur, sous /admin/ #}
@@ -53,8 +42,6 @@
       </div>
       {% if resa.modifiable %}
       <p class="card-sub fiche-pied"><a href="{{ retour }}">Modifier ou annuler dans le calendrier →</a></p> {#- nosemgrep: var-in-href — adresse construite par le serveur, sous /admin/ #}
-      {% elif resa.source == "resos" %}
-      <p class="card-sub fiche-pied">resOS fait foi : elle se modifie dans resOS.</p>
       {% endif %}
     </section>
 
@@ -78,8 +65,7 @@
         </a>
         {% else %}
         <p class="empty">
-          {%- if resa.source == "resos" %}Son historique est dans resOS.
-          {%- elif not resa.customer_phone %}Sans numéro, ses autres réservations ne se retrouvent pas.
+          {%- if not resa.customer_phone %}Sans numéro, ses autres réservations ne se retrouvent pas.
           {#- Le numéro est comparé tel qu'il est écrit : une autre réservation saisie
               « 06 11 22 33 44 » ne se retrouve pas depuis « +33611223344 ». -#}
           {%- else %}Aucune autre réservation trouvée avec ce numéro.{% endif %}</p>
@@ -117,5 +103,4 @@
     {% endif %}
   </section>
 </div>
-{% endif %}
 {% endblock %}

@@ -2,9 +2,7 @@
 interfaces.
 
 Ce qui compte : les compteurs ne comptent que ce qui viendra (une annulée gonflerait la
-journée), un jour fermé se voit, une réservation resOS apparaît avec son statut (« à
-valider »), un resOS injoignable est SIGNALÉ au lieu de montrer une journée vide, et un
-restaurateur ne voit que son carnet."""
+journée), un jour fermé se voit, et un restaurateur ne voit que son carnet."""
 import base64
 import json
 from datetime import date
@@ -12,9 +10,8 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import connecteurs, disponibilite, reservations, tenants, users
+from app import disponibilite, reservations, tenants, users
 from app.admin import calendrier
-from app.connecteurs import bac_a_sable, sante
 from app.main import app
 
 # Mars 2030 : le 1er est un vendredi, le 11 un lundi, le 13 un mercredi.
@@ -78,17 +75,9 @@ class TestPur:
 
     def test_une_annulee_ne_compte_pas(self):
         resas = [calendrier.interne({"party_size": 4}, 1),
-                 calendrier.interne({"party_size": 6, "cancelled_at": "2030-03-12"}, 1),
-                 calendrier.resos({"party_size": 3, "statut": "request"}, 1),
-                 calendrier.resos({"party_size": 5, "statut": "declined"}, 1)]
-        assert calendrier.resume(resas) == {"reservations": 2, "couverts": 7,
-                                            "a_valider": 1, "annulees": 2}
-
-    def test_les_statuts_resos(self):
-        assert calendrier.resos({"statut": "request"}, 1)["libelle"] == "À valider"
-        assert calendrier.resos({"statut": "approved"}, 1)["etat"] == "confirmee"
-        assert calendrier.resos({"statut": "no_show"}, 1)["etat"] == "annulee"
-        assert calendrier.resos({"statut": "approved"}, 1)["modifiable"] is False
+                 calendrier.interne({"party_size": 3}, 1),
+                 calendrier.interne({"party_size": 6, "cancelled_at": "2030-03-12"}, 1)]
+        assert calendrier.resume(resas) == {"reservations": 2, "couverts": 7, "annulees": 1}
 
     def test_aucune_reservation_ne_sort_de_la_grille(self):
         heures = calendrier.heures([{"time": "08:30"}, {"time": "00:15"}])
@@ -279,59 +268,3 @@ class TestActionsDepuisLaCarte:
         resp = _client(compte.email, "resto-pass").post(
             f"/admin/reservations/{resa['id']}/cancel")
         assert resp.text.lstrip().startswith("<tr") and "hx-refresh" not in resp.headers
-
-
-class TestCarnetResos:
-    @pytest.fixture()
-    def demo(self):
-        sante.reinitialiser()
-        connecteurs.oublier_horaires()
-        bac_a_sable.oublier_tout()
-        tenant = tenants.create_tenant("Chez resOS", f"+3361{id(object()) % 10_000_000:07d}")
-        tenants.update_tenant(tenant.id, booking_provider=connecteurs.RESOS_DEMO)
-        etat = bac_a_sable.etat_pour(tenant.id)
-        etat.reservations.clear()
-        yield tenants.get_by_id(tenant.id), etat
-        tenants.delete_tenant(tenant.id)
-        # Le carnet fictif est sauvé sur disque : un établissement créé plus tard avec
-        # le même identifiant le relirait, réservations comprises.
-        (bac_a_sable.dossier() / f"etablissement{tenant.id}.json").unlink(missing_ok=True)
-        bac_a_sable.oublier_tout()
-        sante.reinitialiser()
-
-    def test_les_reservations_resos_apparaissent_avec_leur_statut(self, demo):
-        tenant, etat = demo
-        etat.reserver(date=MERCREDI, time="20:00", people=4, nom="Demande", status="request")
-        etat.reserver(date=MERCREDI, time="12:30", people=2, nom="Validée", status="approved")
-        etat.reserver(date=MERCREDI, time="21:00", people=6, nom="Refusée", status="declined")
-        client = _client()
-        jour = client.get(f"/admin/reservations?vue=jour&jour={MERCREDI}"
-                          f"&tenant_id={tenant.id}").text
-        assert "Demande" in jour and "À valider" in jour and "Refusée" in jour
-        assert "se valident, se modifient" in jour
-        assert "/edit?rendu=carte" not in jour  # resOS fait foi : pas d'action ici
-        mois = client.get(f"/admin/reservations?vue=mois&jour={MERCREDI}"
-                          f"&tenant_id={tenant.id}").text
-        assert "mercredi 13 mars 2030 : 2 réservation(s), 6 couvert(s)" in mois
-        assert "1 à valider" in mois
-
-    def test_un_mois_charge_se_lit_en_entier(self, demo):
-        """Au-delà de 100 réservations, resOS pagine : une seule page montrerait des
-        jours vides qui ne le sont pas."""
-        tenant, etat = demo
-        for n in range(130):
-            etat.reservations[f"r{n:03d}"] = bac_a_sable._booking(f"r{n:03d}", {
-                "date": f"2030-03-{n % 28 + 1:02d}", "time": "20:00", "people": 2,
-                "status": "approved", "guest": {"name": f"Client {n}"}})
-        import asyncio
-
-        lues = asyncio.run(connecteurs.pour(tenant).entre("2030-03-01", "2030-03-31"))
-        assert len(lues) == 130
-
-    def test_resos_injoignable_est_signale(self, demo):
-        tenant, etat = demo
-        etat.simuler("panne")
-        page = _client().get(f"/admin/reservations?vue=jour&jour={MERCREDI}"
-                             f"&tenant_id={tenant.id}")
-        assert page.status_code == 200
-        assert "Carnet incomplet" in page.text and "Chez resOS" in page.text

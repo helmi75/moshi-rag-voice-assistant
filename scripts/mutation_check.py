@@ -294,6 +294,46 @@ GARDE_FOUS = [
         panne="on enregistrerait la voix d'appelants qui n'en ont pas été informés — "
               "la faute qu'aucun journal ne rattrape et qu'aucun client ne pardonne",
     ),
+    # --- Refus de l'enregistrement par l'appelant (ASSISTANTE-202) ----------------
+    GardeFou(
+        nom="Après le refus de l'appelant, plus un octet d'audio",
+        fichier="api/app/voice/enregistrement.py",
+        avant="        if not self._demarre or self._refus is not None or not pcm16 or self._file is None:",
+        apres="        if not self._demarre or not pcm16 or self._file is None:  # mutation",
+        tests=["test_refus_enregistrement.py"],
+        k="refus or arrete or pipecat or vide",
+        panne="l'assistante dirait « la suite n'est plus enregistrée » et l'audio continuerait "
+              "d'être écrit : une voix gardée contre la volonté exprimée de l'appelant",
+    ),
+    GardeFou(
+        nom="Le refus est appliqué par le serveur, pas seulement annoncé",
+        fichier="api/app/llm.py",
+        avant="        return await _refuser_l_enregistrement(call_id)",
+        apres="        return json.dumps({\"status\": \"recording_stopped\", \"consigne\": PHRASE_REFUS})  # mutation",
+        tests=["test_refus_enregistrement.py"],
+        k="run_tool or serveur",
+        panne="le modèle dirait que l'enregistrement est arrêté sans que rien ne l'arrête",
+    ),
+    GardeFou(
+        nom="Un arrêt qui n'a pas eu lieu n'est jamais annoncé",
+        fichier="api/app/llm.py",
+        avant='    if arret["statut"] == "arrete":',
+        apres="    if True:  # mutation",
+        tests=["test_refus_enregistrement.py"],
+        k="pas_enregistre or impossible",
+        panne="un appel qui n'était pas enregistré ferait dire « la suite n'est plus "
+              "enregistrée » : l'appelant croirait que le début l'a été",
+    ),
+    GardeFou(
+        nom="Le tampon d'avant le refus est écrit avant l'arrêt (Pipecat)",
+        fichier="api/app/voice/enregistrement.py",
+        avant="                for _ in range(3):",
+        apres="                for _ in range(0):  # mutation",
+        tests=["test_refus_enregistrement.py"],
+        k="pipecat or tache",
+        panne="la phrase du refus et les secondes qui la précèdent, entendues avec la "
+              "mention, disparaîtraient de l'enregistrement",
+    ),
     GardeFou(
         nom="La voix ne survit jamais à sa transcription",
         fichier="api/app/rgpd.py",
@@ -543,137 +583,24 @@ GARDE_FOUS = [
               "joué SANS GPU — comptait comme une réponse",
     ),
     GardeFou(
-        nom="Un établissement resOS écrit dans resOS",
-        fichier="api/app/connecteurs/__init__.py",
-        avant="    if fournisseur(tenant) == RESOS:",
-        apres="    if False:  # mutation",
-        tests=["test_connecteurs.py"],
-        k="resos_ecrit_dans_resos",
-        panne="les réservations d'un restaurant sous resOS partiraient dans NOTRE base : "
-              "confirmées au client, invisibles en salle",
-    ),
-    GardeFou(
-        nom="Le créneau est revérifié juste avant d'écrire dans resOS",
-        fichier="api/app/connecteurs/resos.py",
-        avant=("        if heure not in libres:\n"
-               "            raise Complet(_plus_proches(libres, heure))\n"
-               "        invite = "),
-        apres="        invite = ",
-        tests=["test_connecteurs.py"],
-        k="complet",
-        panne="resOS accepte peut-être en silence un créneau complet (question 5 de "
-              "SCRUM-82) : le restaurant recevrait une demande impossible à honorer",
-    ),
-    GardeFou(
-        nom="resOS ne rend à un appelant que SES réservations",
-        fichier="api/app/connecteurs/resos.py",
-        avant='                and _chiffres((b.get("guest") or {}).get("phone")) == numero]',
-        apres="                ]  # mutation",
-        tests=["test_connecteurs.py"],
-        k="ignorait_le_filtre",
-        panne="si resOS ignorait le filtre par numéro, l'assistante lirait à un appelant "
-              "les réservations de tout le carnet",
-    ),
-    GardeFou(
-        nom="resOS injoignable : rien n'est annoncé comme enregistré",
+        nom="Carnet injoignable : rien n'est annoncé comme enregistré",
         fichier="api/app/llm.py",
         avant="    except connecteurs.Injoignable as exc:",
         apres="    except ZeroDivisionError as exc:  # mutation",
         tests=["test_connecteurs.py"],
-        k="Injoignable",
-        panne="une panne de resOS remonterait en « Erreur outil » : le modèle improvise, "
+        k="rien_n_est_annonce",
+        panne="la panne d'un carnet externe remonterait en « Erreur outil » : le modèle improvise, "
               "et peut dire « c'est noté » pour une réservation que personne ne verra",
-    ),
-    GardeFou(
-        nom="Une panne de resOS se voit dans la supervision",
-        fichier="api/app/supervision.py",
-        avant="            niveau = PANNE if recente else ATTENTION",
-        apres="            niveau = OK  # mutation",
-        tests=["test_carnet_resos.py"],
-        k="supervision or redemarrage",
-        panne="SCRUM-87 : resOS en panne un samedi soir, chaque réservation devient un "
-              "message, et la sonde reste verte",
-    ),
-    GardeFou(
-        nom="Une panne SIMULÉE n'alerte pas la production",
-        fichier="api/app/supervision.py",
-        avant="        if demo and niveau == PANNE:",
-        apres="        if False:  # mutation",
-        tests=["test_carnet_resos.py"],
-        k="simulee",
-        panne="cocher « resOS en panne » dans le bac à sable ferait sonner l'alerte de "
-              "production — et on apprendrait à l'ignorer",
-    ),
-    GardeFou(
-        nom="Pas de second blanc de 4 s dans le même appel",
-        fichier="api/app/connecteurs/resos.py",
-        avant="        ouvert_depuis = None if forcer else sante.en_coupure(tenant_id)",
-        apres="        ouvert_depuis = None  # mutation",
-        tests=["test_carnet_resos.py"],
-        k="coupe_circuit",
-        panne="resOS en panne : chaque outil de l'appel attendrait 4 s de plus — quatre "
-              "blancs d'affilée pour un seul appelant",
-    ),
-    GardeFou(
-        nom="Le restaurateur apprend la panne de resOS",
-        fichier="api/app/llm.py",
-        avant="        connecteurs.signaler_panne(tenant, name, str(exc), call_id)",
-        apres="        pass  # mutation",
-        tests=["test_carnet_resos.py"],
-        k="prevenu",
-        panne="le restaurateur découvrirait le lendemain que ses réservations "
-              "téléphoniques sont devenues des messages",
-    ),
-    GardeFou(
-        nom="Les horaires d'un carnet resOS sont ceux de resOS",
-        fichier="api/app/connecteurs/__init__.py",
-        avant="    return dataclasses.replace(tenant, opening_hours=entree[1])",
-        apres="    return tenant  # mutation",
-        tests=["test_carnet_resos.py"],
-        k="suivent_resos",
-        panne="SCRUM-86 : horaires d'été changés dans resOS, l'assistante annonce encore "
-              "les anciens",
-    ),
-    GardeFou(
-        nom="Les horaires resOS ne se saisissent pas chez nous",
-        fichier="api/app/admin/routes_horaires.py",
-        avant=("    if connecteurs.est_resos(tenant):\n"
-               "        return await rendre_page(request, tenant, status_code=409"),
-        apres=("    if False:  # mutation\n"
-               "        return await rendre_page(request, tenant, status_code=409"),
-        tests=["test_carnet_resos.py"],
-        k="saisissent",
-        panne="un champ modifiable sans effet : le restaurateur croirait avoir changé "
-              "ses horaires, l'assistante suivrait resOS",
     ),
     GardeFou(
         nom="Une case cochée garde sa coche dans l'admin",
         fichier="api/app/admin/static/admin.css",
         avant='input:not([type="checkbox"]):not([type="radio"]), select, textarea {',
         apres="input, select, textarea {",
-        tests=["test_carnet_resos.py"],
+        tests=["test_theme.py"],
         k="coche",
-        panne="25-27/09 : « resOS lent » et quatre jours fermés cochés mais affichés vides — "
+        panne="25-27/09 : quatre jours fermés cochés mais affichés vides — "
               "deux jours de tests en échec sans que rien ne le montre",
-    ),
-    GardeFou(
-        nom="Une panne simulée s'arrête d'elle-même",
-        fichier="api/app/connecteurs/bac_a_sable.py",
-        avant="        if self.simulation_fin is not None and time.monotonic() >= self.simulation_fin:",
-        apres="        if False:  # mutation",
-        tests=["test_carnet_resos.py"],
-        k="elle_meme",
-        panne="une panne simulée oubliée saboterait tous les tests des jours suivants",
-    ),
-    GardeFou(
-        nom="La page Carnet resOS reste lisible pendant une panne simulée",
-        fichier="api/app/admin/routes_resos.py",
-        avant="    if bac is not None and bac.simulation():",
-        apres="    if False:  # mutation",
-        tests=["test_carnet_resos.py"],
-        k="reste_lisible",
-        panne="chaque rafraîchissement attendrait 4 s la panne simulée, et le carnet "
-              "s'afficherait « illisible » au moment où l'on veut le regarder",
     ),
     GardeFou(
         nom="Une ligne muette en ce moment est une panne, pas une moyenne",
@@ -762,7 +689,7 @@ GARDE_FOUS = [
         fichier="api/app/admin/templates/base.html",
         avant="""  <link rel="stylesheet" href="{{ statique('admin.css') }}">""",
         apres="""  <link rel="stylesheet" href="/admin/static/admin.css">""",
-        tests=["test_carnet_resos.py"],
+        tests=["test_theme.py"],
         k="empreinte",
         panne="27/09 : la correction des cases à cocher était en ligne, le navigateur "
               "montrait encore l'ancienne page",
@@ -845,19 +772,10 @@ GARDE_FOUS = [
         panne="la journée paraît pleine : le restaurateur prépare des couverts pour des clients qui ne viendront pas",
     ),
     GardeFou(
-        nom="Calendrier resOS : toutes les pages sont lues",
-        fichier="api/app/connecteurs/resos.py",
-        avant="        for page in range(PAGES_MAX):",
-        apres="        for page in range(1):  # mutation",
-        tests=["test_calendrier.py"],
-        k="charge",
-        panne="au-delà de 100 réservations dans le mois, des jours pleins s'affichent vides",
-    ),
-    GardeFou(
         nom="Fiche d'une réservation : seulement celles de l'établissement",
         fichier="api/app/admin/routes_reservations.py",
-        avant='                if ligne and ligne["tenant_id"] == tenant.id else None)',
-        apres="                if ligne else None)  # mutation",
+        avant='            if ligne and ligne["tenant_id"] == tenant.id else None)',
+        apres="            if ligne else None)  # mutation",
         tests=["test_fiche_reservation.py"],
         k="autre",
         panne="un restaurateur lit la réservation, le numéro et la conversation d'un client "
@@ -1239,15 +1157,6 @@ GARDE_FOUS = [
         tests=['test_demos.py'],
         k='destinataires_d_une_demo',
         panne="une réservation d'essai ferait envoyer un e-mail au vrai restaurateur démarché",
-    ),
-    GardeFou(
-        nom="Démonstration : le carnet d'une démonstration est toujours le nôtre",
-        fichier='api/app/connecteurs/__init__.py',
-        avant='    if tenants.est_demo(tenant):\n        return INTERNE\n',
-        apres='    if False:  # mutation\n        return INTERNE\n',
-        tests=['test_demos.py'],
-        k='carnet_d_une_demo',
-        panne='un essai de démonstration pourrait écrire dans le vrai resOS du restaurant',
     ),
     GardeFou(
         nom="Démonstration : sans DEMOS_ACTIVES, les routes n'existent pas",

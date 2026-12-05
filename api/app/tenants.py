@@ -42,7 +42,7 @@ PREFIXE_DEMO = "demo-"
 def est_demo(tenant) -> bool:
     """Vrai pour un établissement de démonstration (ASSISTANTE-139). Il sert à faire essayer
     l'assistante à un restaurateur démarché : rien de ce qui s'y passe ne doit atteindre un
-    vrai restaurateur, ni son carnet resOS ni sa boîte e-mail."""
+    vrai restaurateur, ni sa boîte e-mail."""
     return str(getattr(tenant, "phone_number", "") or "").startswith(PREFIXE_DEMO)
 
 
@@ -66,9 +66,6 @@ class Tenant:
     opening_hours: Optional[str] = None
     # Adresse de notification en plus des comptes restaurateurs (app/notifications.py).
     notify_email: Optional[str] = None
-    # Carnet de réservations (app/connecteurs/) : None ou « interne » = le nôtre,
-    # « resos » = celui de resOS. Réglé par le super-admin seulement.
-    booking_provider: Optional[str] = None
     # La ligne qui sonne quand l'assistante est en panne (app/renvoi.py) : le fixe du
     # restaurant, sinon le portable du gérant. None = pas de renvoi, on prend un message.
     numero_secours: Optional[str] = None
@@ -101,7 +98,6 @@ def _row_to_tenant(row) -> Tenant:
         plan=row["plan"],
         opening_hours=row["opening_hours"],
         notify_email=row["notify_email"],
-        booking_provider=row["booking_provider"],
         numero_secours=row["numero_secours"],
         moteur_voix=row["moteur_voix"],
         sms_actif=bool(row["sms_actif"]),
@@ -203,7 +199,7 @@ def update_tenant(tenant_id: int, **fields) -> Optional[Tenant]:
     conflit."""
     allowed = {"name", "business_type", "phone_number", "language", "greeting",
                "knowledge_base", "greeting_customized", "voice", "plan", "opening_hours",
-               "notify_email", "booking_provider", "numero_secours", "moteur_voix",
+               "notify_email", "numero_secours", "moteur_voix",
                "sms_actif", "sms_expediteur", "sms_plafond"}
     updates = {k: v for k, v in fields.items() if k in allowed}
     if not updates:

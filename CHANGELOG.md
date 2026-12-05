@@ -7,6 +7,64 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Retrait de resOS (05/12/2026, ASSISTANTE-204)
+
+### Retiré
+- Décision de Helmi : aucun restaurant n'utilise resOS. Vérifié en lecture seule le
+  05/12/2026 : aucun établissement en `resos` ni en `resos_demo`, en production (3, tous
+  `interne`) comme en préproduction (6, carnet par défaut).
+- Le connecteur resOS, le faux resOS de démonstration (`bac_a_sable.py`), son coupe-circuit
+  (`sante.py`), la page « Carnet resOS » et ses gabarits, le choix du carnet dans la fiche,
+  les horaires lus dans resOS, les demandes « à valider » du calendrier et de la fiche, l'e-mail
+  « resOS ne répond pas », le contrôle de supervision « Carnet resOS » (20 contrôles au lieu
+  de 21), la variable `RESOS_API_KEYS` (et `RESOS_API_URL`), `docs/RESOS.md`, la ligne
+  « Déjà sur resOS ? » du site, et les garde-fous de mutation propres à resOS.
+
+### Modifié
+- `connecteurs.pour` rend toujours notre carnet. L'interface `Connecteur` et ses trois
+  exceptions restent : c'est le contrat d'un prochain carnet externe, et `run_tool` garde sa
+  réponse prudente (« n'annonce rien comme enregistré »).
+- Migration v26 : un établissement resté sur `resos` ou `resos_demo` repasse sur `interne`.
+  La colonne `booking_provider` reste en base, comme `calls.reservation_externe` pour
+  l'historique.
+- Deux tests de la feuille de style de l'admin, qui vivaient dans les tests resOS, passent
+  dans `test_theme.py` avec leurs garde-fous.
+
+## Non publiée — Moins de récapitulatifs, plus naturels (05/12/2026, ASSISTANTE-203)
+
+### Modifié
+- L'assistante collecte nom, jour, heure et nombre sans récapituler entre deux, accuse
+  réception en reprenant la seule information reçue (« Très bien, Robert. »), annonce
+  une disponibilité sans tout répéter, et fait deux récapitulatifs complets au plus : la
+  question avant `create_reservation`, puis la confirmation complète après son retour
+  (« C'est enregistré : Robert, samedi vingt heures, quatre personnes. »). Même règle dans
+  les consignes de GPT-Live : la voix ne dit « c'est enregistré » qu'au retour du travail
+  confié, et le cerveau rend alors la confirmation complète. La correction d'un nom mal
+  compris est inchangée.
+- Le prompt reste sous son plafond (7 744 caractères) : la règle se paie par des
+  formulations resserrées, aucune règle retirée.
+
+### Ajouté
+- `scripts/banc_recapitulatifs.py` : un client écrit et le modèle de production, outils
+  simulés, compte des récapitulatifs complets par appel, prompt de main contre prompt de la
+  branche.
+
+## Non publiée — L'appelant peut refuser l'enregistrement (05/12/2026, ASSISTANTE-202)
+
+### Ajouté
+- L'appelant qui dit, en français ou en anglais, qu'il ne veut pas être enregistré est
+  entendu : un septième outil, `stop_recording`, passe par `llm.run_tool`, et c'est le
+  serveur qui arrête l'écriture de l'audio de cet appel (`enregistrement.refuser`). Le
+  tampon du moteur (jusqu'à dix secondes dans Pipecat, un cinquième de seconde dans
+  GPT-Live) est écrit d'abord : ce qui a été dit avant le refus est gardé, plus un octet
+  après. La transcription et le journal de bord continuent.
+- L'assistante dit « C'est noté, la suite de l'appel n'est plus enregistrée. » et reprend
+  là où elle en était, seulement si l'arrêt a eu lieu ; s'il insiste, elle propose de
+  laisser un message. Les deux moteurs (pipeline et GPT-Live) sont concernés.
+- Le journal de l'appel note `refus_appelant` (« mm:ss ») ; la fiche de l'appel dit
+  « Enregistrement interrompu à la demande de l'appelant ».
+- Quatre garde-fous de mutation ; registre de `docs/RGPD.md` mis à jour.
+
 ## Non publiée — GPT-Live passe en 1.1 (03/12/2026, ASSISTANTE-195)
 
 ### Modifié

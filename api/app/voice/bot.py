@@ -46,6 +46,13 @@ def texte_de_la_conversation(context) -> Optional[str]:
         return None
 
 
+def brancher_le_refus(enregistreur, audiobuffer) -> None:
+    """Au refus de l'appelant (ASSISTANTE-202), le tampon de Pipecat (jusqu'à dix secondes)
+    est vidé dans les fichiers, puis il cesse d'enregistrer. Sans ce vidage, la phrase même
+    du refus, dite avant lui, serait perdue ; après lui, plus rien n'arrive au disque."""
+    enregistreur.avant_refus(audiobuffer.stop_recording)
+
+
 def make_tool_handler(
     tenant: Tenant,
     created_reservations: list[int | str] | None = None,
@@ -78,8 +85,6 @@ def make_tool_handler(
 
                 rid = json.loads(result).get("reservation_id")
                 if rid:
-                    # Entier : notre carnet. Texte : l'identifiant d'un carnet externe
-                    # (resOS), qui n'a pas de ligne chez nous.
                     created_reservations.append(rid)
             except (ValueError, TypeError, AttributeError):
                 pass  # résultat d'erreur ou format inattendu : pas de lien de résa
@@ -645,11 +650,8 @@ async def run_bot(
     # Le nom du dernier passage, cherché une fois au décroché (une requête indexée, hors
     # boucle) : l'assistante le PROPOSE au lieu de le redemander. Best-effort : sans lui,
     # l'appel se déroule comme avant.
-    # Carnet resOS : ses horaires, en copie mémoire (jamais d'attente réseau ici). Le
-    # prompt et les outils voient ainsi les mêmes horaires que le restaurant (SCRUM-86).
     from .. import connecteurs
 
-    tenant = connecteurs.avec_horaires_du_carnet(tenant)
     nom_connu = None
     if caller_number:
         try:
@@ -848,6 +850,8 @@ async def run_bot(
                 # ferait bégayer la voix.
                 enregistreur.ecrire("appelant", audio_client)
                 enregistreur.ecrire("assistante", audio_bot)
+
+            brancher_le_refus(enregistreur, audiobuffer)
     except Exception as exc:  # pragma: no cover — vérifié par mutation
         logger.warning(f"enregistrement indisponible ({exc}) — l'appel continue sans")
         audiobuffer = None

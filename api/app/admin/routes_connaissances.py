@@ -18,7 +18,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 
-from .. import connecteurs, db, disponibilite, tenants
+from .. import db, disponibilite, tenants
 from ..users import User
 from . import deps
 
@@ -47,20 +47,15 @@ def _contexte_fiches(tenant, message: Optional[str] = None,
 
 async def contexte_horaires(tenant, grille=None, fermetures: Optional[str] = None,
                             erreurs: Optional[list[str]] = None) -> dict:
-    """La carte « Horaires » : la grille (saisie, ou lue dans resOS pour un carnet
-    resOS — SCRUM-86), les horaires en toutes lettres, et les erreurs de saisie."""
-    from .routes_horaires import _horaires_resos
-
-    source_resos = connecteurs.est_resos(tenant)
-    brut = await _horaires_resos(tenant) if source_resos else tenant.opening_hours
-    horaires = disponibilite.charger(brut)
+    """La carte « Horaires » : la grille saisie, les horaires en toutes lettres, et les
+    erreurs de saisie."""
+    horaires = disponibilite.charger(tenant.opening_hours)
     return {
         "grille": grille if grille is not None else disponibilite.grille(horaires),
         "fermetures": (fermetures if fermetures is not None
                        else disponibilite.fermetures_en_texte(horaires)),
         "erreurs_horaires": erreurs or [],
         "lettres": disponibilite.en_toutes_lettres(horaires),
-        "source_resos": source_resos,
     }
 
 

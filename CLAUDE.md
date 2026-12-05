@@ -172,9 +172,10 @@ Twilio ─▶ POST /twilio/voice (signé) ─▶ TwiML <Connect><Stream>, puis <
 
 - `main.py` : webhooks Twilio (tous derrière `twilio_signature.exiger`), flux média,
   `/health` (sonde de vie, sans auth) et `/supervision` (sonde d'état, 503 = alerte).
-- `llm.py` : prompt système + six outils (`check_availability`, `create_reservation`,
-  `find_reservation`, `modify_reservation`, `cancel_reservation`, `take_message`),
-  partagés par la voix et le SMS. `llm.run_tool` est le **seul** endroit où un outil
+- `llm.py` : prompt système + sept outils (`check_availability`, `create_reservation`,
+  `find_reservation`, `modify_reservation`, `cancel_reservation`, `take_message`,
+  `stop_recording` quand l'appelant refuse l'enregistrement),
+  partagés par la voix et le SMS (sauf `stop_recording`). `llm.run_tool` est le **seul** endroit où un outil
   écrit ; les refus (créneau fermé, nom manquant) sont décidés par le serveur, pas par le
   modèle. La fiche de l'établissement est injectée entière dans le prompt (pas de RAG).
 - `voice/` : `bot.py` assemble le pipeline. L'accueil est **pré-rendu** en WAV
@@ -214,8 +215,8 @@ Twilio ─▶ POST /twilio/voice (signé) ─▶ TwiML <Connect><Stream>, puis <
 - `db.hors_boucle` pour tout accès SQLite depuis une fonction `async` : la boucle
   d'événements porte l'audio des appels en cours.
 - `taches.lancer` pour toute tâche de fond, jamais `asyncio.create_task` nu.
-- **Un seul worker uvicorn** : l'état vivant (pannes récentes, coupe-circuit resOS,
-  caches) est en mémoire du processus.
+- **Un seul worker uvicorn** : l'état vivant (pannes récentes, enregistrements
+  en cours, caches) est en mémoire du processus.
 - Une réservation annulée reste en base (`cancelled_at`). Le plafond d'une formule
   (`quotas.py`, `plans.py`) compte et prévient, mais ne coupe jamais la ligne.
 
@@ -228,10 +229,9 @@ par `horloge.au_restaurant` ou les filtres Jinja `date_paris`, `jour_paris`, `he
 
 ### Carnets de réservations
 
-`connecteurs.pour` rend le carnet de l'établissement : `interne` (notre table), `resos`
-(API resOS, clé dans `RESOS_API_KEYS`) ou `resos_demo` (`connecteurs/bac_a_sable.py`, un
-faux resOS dans le processus). Pour un établissement resOS, resOS fait foi : l'admin le
-lit, ne l'écrit pas. `connecteurs/sante.py` porte le coupe-circuit. Voir `docs/RESOS.md`.
+`connecteurs.pour` rend le carnet de l'établissement : aujourd'hui toujours le nôtre
+(`connecteurs/interne.py`). resOS a été retiré le 05/12/2026 (ASSISTANTE-204) ; l'interface
+`Connecteur` et ses exceptions restent le contrat d'un prochain carnet externe.
 
 ### Site et rappel (`api/app/site/`, `rappel.py`)
 
@@ -280,8 +280,7 @@ mettre l'ancre à jour.
 Les tests ne touchent jamais le réseau (`conftest.py` pose l'environnement avant l'import
 de l'application et remet à zéro la mémoire des pannes). Leurs noms disent le
 comportement attendu, en français. `test_vigie.py::TestAvecLeVraiPipeline` est le modèle
-d'un test qui fait tourner un vrai pipeline Pipecat. Le faux resOS écrit son état sur
-disque : une fixture qui l'utilise efface son fichier en sortie.
+d'un test qui fait tourner un vrai pipeline Pipecat.
 
 ## Pièges connus (Pipecat 1.14)
 
@@ -319,7 +318,7 @@ disque : une fixture qui l'utilise efface son fichier en sortie.
 | `docs/DECISIONS.md` | ce que Helmi a décidé, ce qui attend sa réponse, ce qui attend un ticket |
 | `docs/RECETTE.md` | ce qui se vérifie à la main, par fonction |
 | `docs/DEPLOY.md`, `docs/TWILIO_SETUP.md`, `docs/SUPERVISION.md`, `docs/RGPD.md` | exploitation |
-| `docs/RESOS.md`, `docs/VOXTRAL.md`, `docs/TARIFS.md` | carnet resOS, voix Mistral, grille tarifaire |
+| `docs/VOXTRAL.md`, `docs/TARIFS.md` | voix Mistral, grille tarifaire |
 
 Historiques, à ne pas suivre : `ROADMAP.md` (état du 19/09/2026), `docs/PASSATION.md`
 (août 2026), `docs/VOICE_STACK.md` (étude de juillet 2026), `docs/MODAL.md` (la voix Moshi,

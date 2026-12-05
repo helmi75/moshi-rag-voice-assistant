@@ -40,10 +40,11 @@
   <a href="/admin/reservations?vue=jour&jour={{ reservation.date }}#resa-{{ reservation.id }}">Voir la réservation</a>
 </div>
 {% elif call.reservation_externe and not fiche %}
-{# Écrite dans le carnet du restaurant (resOS), pas chez nous : on n'en a que la référence. #}
+{# Écrite dans un carnet externe (resOS, retiré le 05/12/2026, ASSISTANTE-204), pas chez
+   nous : on n'en a que la référence. Seuls d'anciens appels la portent. #}
 <div class="callout">
-  <b>Demande de réservation envoyée à resOS pendant cet appel</b>
-  À valider par le restaurant dans resOS · référence <code>{{ call.reservation_externe }}</code>
+  <b>Réservation envoyée à un carnet externe pendant cet appel</b>
+  Référence <code>{{ call.reservation_externe }}</code>
 </div>
 {% elif call.outcome == 'a_verifier' %}
 {# ASSISTANTE-137 : on écrit ce qu'on sait — ce qu'elle a dit, et ce que le carnet n'a pas. #}
@@ -101,6 +102,12 @@
 <p class="section-label">Enregistrement</p>
 <audio controls preload="none" style="width: 100%"
        src="/admin/calls/{{ call.id }}/audio.wav?piste=mixte"></audio>
+{% endif %}
+{% if call.enregistrement_refuse %}
+{# ASSISTANTE-202 : le début reste réécoutable, la suite n'a jamais été écrite. #}
+{% if not call.recording_bytes %}<p class="section-label">Enregistrement</p>{% endif %}
+<p class="muted">Enregistrement interrompu à la demande de l'appelant, à {{ call.enregistrement_refuse }}.
+   La transcription continue jusqu'à la fin de l'appel.</p>
 {% endif %}
 {% if request.state.user.is_superadmin and (call.journal or call.recording_bytes) %}
 <p class="section-label">

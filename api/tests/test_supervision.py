@@ -84,7 +84,6 @@ class TestEnumeration:
 
     ATTENDUS = ["base", "configuration", "signatures", "appels_muets",
                 "appels_echoues", "appels_inacheves", "latence", "twilio", "solde_twilio", "secours_twilio",
-                "carnets",
                 "voxtral", "secours",
                 "credit_openai", "credit_openrouter",
                 "accueils",

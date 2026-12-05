@@ -34,7 +34,8 @@ _COMPTES = "SELECT email, role, created_at FROM users WHERE tenant_id = ? ORDER 
 # de la voix — un restaurateur ne lit jamais le nom d'un fournisseur (décision du 09/10).
 _APPELS_MASQUES = {"journal", "voix_fournisseur", "cout_telephonie", "cout_transcription",
                    "cout_comprehension", "cout_voix", "cout_sms"}
-_FICHE_MASQUEE = {"moteur_voix", "sms_expediteur"}
+# `booking_provider` : colonne morte depuis le retrait de resOS (ASSISTANTE-204).
+_FICHE_MASQUEE = {"moteur_voix", "sms_expediteur", "booking_provider"}
 
 # Un nom ou une note se dicte par un inconnu (téléphone, SMS) : « =HYPERLINK(…) » deviendrait
 # une formule à l'ouverture dans Excel. Un numéro (« +33 6… ») reste un numéro.
@@ -112,7 +113,6 @@ def _wav(tenant_id: int, call_id: int) -> bytes | None:
 
 def _lisez_moi(tenant: dict, nb_audio: int) -> str:
     quand = horloge.maintenant().strftime("%d/%m/%Y à %H:%M")
-    resos = (tenant.get("booking_provider") or "").startswith("resos")
     lignes = [
         f"Export des données de « {tenant['name']} » — {quand} (heure de Paris)",
         "",
@@ -132,9 +132,6 @@ def _lisez_moi(tenant: dict, nb_audio: int) -> str:
         "Les fichiers CSV se séparent par « ; » et s'ouvrent directement dans Excel. Les "
         "dates sont en UTC (heure de Paris moins une ou deux heures).",
     ]
-    if resos:
-        lignes += ["", "Cet établissement tient ses réservations chez resOS : elles font foi "
-                   "là-bas. Seules celles de notre table sont jointes ici."]
     return "\r\n".join(lignes) + "\r\n"
 
 

@@ -81,7 +81,7 @@ bilingue`.
 | B2 | Regarder l'admin | La réservation, avec **ton numéro** en téléphone | |
 | B3 | Appeler en numéro masqué (`#31#` devant) et réserver | La réservation existe, **téléphone vide** | |
 | B4 | Dire seulement « Bonjour, c'est au nom de Martin » et attendre (ASSISTANTE-91) | Elle **demande** l'heure et le nombre de personnes ; aucune réservation n'apparaît tant qu'ils n'ont pas été dits. 🤖 en partie : `test_valeurs_inventees.py` | |
-| B5 🤖 (sans téléphone, tests) | SMS de confirmation (ASSISTANTE-154) : `python -m pytest tests/test_sms.py` | Rien ne part sans l'accord de l'exploitant ni vers un fixe, un masqué, le « Rappelez-moi » du site, l'établissement d'essai ou une demande à valider ; une démonstration envoie sans case cochée (ASSISTANTE-199) ; `sms_confirmation` n'est vrai que si l'envoi est planifié ; un Twilio lent ou en erreur ne retarde ni ne casse la réservation ; aucun numéro dans le journal ; le coût entre dans l'appel ; un restaurateur n'allume pas les SMS et reçoit 403 sur la fiche d'un autre | |
+| B5 🤖 (sans téléphone, tests) | SMS de confirmation (ASSISTANTE-154) : `python -m pytest tests/test_sms.py` | Rien ne part sans l'accord de l'exploitant ni vers un fixe, un masqué, le « Rappelez-moi » du site, l'établissement d'essai ; une démonstration envoie sans case cochée (ASSISTANTE-199) ; `sms_confirmation` n'est vrai que si l'envoi est planifié ; un Twilio lent ou en erreur ne retarde ni ne casse la réservation ; aucun numéro dans le journal ; le coût entre dans l'appel ; un restaurateur n'allume pas les SMS et reçoit 403 sur la fiche d'un autre | |
 | B6 | **Envoi réel, sur le portable de Helmi : à ne jouer qu'avec son accord explicite (un SMS = 0,0798 $).** Allumer « SMS de confirmation » dans la fiche d'un établissement de test, réserver depuis son portable (pas en masqué) | Un SMS signé du nom du restaurant arrive après l'appel, avec la date, l'heure, le nombre de couverts, le nom et le numéro pour modifier ; l'assistante l'a annoncé. Admin → Santé & coûts : une ligne « SMS de confirmation (Twilio) ». Éteindre la case : plus d'annonce du SMS, plus d'envoi | ✅ 23/11, Helmi au téléphone, production (7bdbc65) : SMS allumé sur Le Bouchon Doré, appel depuis son portable, SMS reçu ; « Santé & coûts » affiche le poste SMS et son coût |
 | B7 | **Démonstration en préproduction, sur le portable de Helmi : avec son accord (un SMS = 0,0798 $).** Admin préproduction → une démonstration → « Le faire rappeler » vers son portable, réserver une table (ASSISTANTE-199) | Marie annonce le SMS ; il arrive signé du nom du restaurant démarché, sans « appelez le » (une démonstration n'a pas de vrai numéro) ; le coût de l'appel comprend le SMS | ✅ 24/11, Helmi au téléphone, préproduction (8d10c5b) : démonstration Le Procope, SMS reçu « Le Procope : table pour 4 le 24/11 à 20h00 au nom de … », sans « appelez le » ; appel 5 : 0,0798 $ de SMS dans son coût |
 | B8 🤖 (sans téléphone, tests) | SMS facturés au restaurateur (ASSISTANTE-198) : `python -m pytest tests/test_sms_facturation.py` | Compte d'un SMS par envoi accepté, sur le mois du restaurant, sans le banc ni l'établissement d'essai ; 0,20 € le SMS ; plafond atteint : réservation prise, `sms_confirmation` faux ; alerte à 80 % et au plafond ; le restaurateur allume et fixe son plafond mais pas le nom d'expéditeur ; plafond invalide refusé (422) ; 403 sur la fiche d'un autre | |
@@ -176,6 +176,7 @@ Après les appels du bloc D, ouvrir **Journal des appels → un appel → Diagno
 | H4 | Prononcer un nom difficile (« Nguyen », « Kowalski ») | La chronologie montre le texte entendu et, s'il est douteux, « Transcription peu sûre » | |
 | H5 | Comparer « Entendu » et ce que tu as réellement dit | S'ils diffèrent : problème de STT. S'ils concordent mais la réponse est absurde : problème de prompt | |
 | H6 | Vérifier l'accueil au début de l'enregistrement | ⚠️ Il n'y sera **pas** : il est injecté hors pipeline. Attendu, pas un bug |
+| H7 | En cours d'appel, dire « je ne veux pas être enregistré » (puis, dans un autre appel, « I don't want to be recorded »), et continuer la réservation (ASSISTANTE-202) | Elle dit « C'est noté, la suite de l'appel n'est plus enregistrée. » et reprend là où elle en était. La fiche de l'appel porte « Enregistrement interrompu à la demande de l'appelant, à mm:ss » ; la réécoute s'arrête à ce moment-là, la transcription va jusqu'au bout. Si on insiste (« je ne veux pas parler à une machine »), elle propose de laisser un message. À jouer sur les deux moteurs | |
 
 **H3 est le test qui justifie tout le chantier.** Avant, un blanc de 3 s ne disait rien.
 Maintenant il dit lequel des quatre maillons l'a produit.
@@ -200,28 +201,6 @@ Maintenant il dit lequel des quatre maillons l'a produit.
 **O1 est le défaut critique de l'audit** : la disponibilité répondait toujours oui, et
 « lundi 20 h » était pris un jour de fermeture. **S1 conditionne S2** : tant qu'une seule
 requête est refusée en `log`, ne pas passer en `enforce` — ce serait couper la ligne.
-
-## R. resOS en bac à sable — SCRUM-84 à 87 et 93, sans clé ni abonnement
-
-Préparer : fiche de l'établissement → **Carnet de réservations : resOS — bac à sable**, puis
-ouvrir la page **Carnet resOS** du menu. Elle se rafraîchit toute seule toutes les 5 s :
-la laisser ouverte pendant les appels.
-
-| # | Test | Attendu | ✅/❌ |
-|---|---|---|---|
-| R1 | Appeler, demander une table pour demain 20 h | Elle dit « demande transmise au restaurant », **jamais « confirmé »** ; la ligne apparaît en « À valider », source « Téléphone (assistante) » | |
-| R2 | Sur la page : **Valider** | La ligne passe en « Validée » | |
-| R3 | Rappeler du même numéro : « je voudrais passer à 4 personnes » | Elle retrouve la réservation ; la ligne affiche 4 couverts | |
-| R4 | Rappeler : « je voudrais annuler » | La ligne passe en « Annulée » | |
-| R5 | Réglages : 0 table par créneau. Appeler | « Complet » : elle **propose d'autres horaires** (ou un autre jour), n'enregistre rien | |
-| R6 | Réglages : cocher le jour de demain dans « Jours fermés ». Appeler pour demain | Elle refuse ce jour-là ; « Ce que l'IA sait » l'affiche fermé, **en lecture seule** (horaires lus dans resOS) | |
-| R7 | Bouton **« resOS en panne »** (bandeau rouge en haut de la page). Appeler et demander une table | Elle **n'annonce rien** comme enregistré et prend un message ; le journal de la page montre les 503 en rouge ; e-mail « resOS ne répond pas » (si le SMTP est réglé) ; `/supervision` → « Carnet resOS » en attention (bac à sable) | |
-| R8 | Pendant la même panne, redemander dans le même appel | Réponse immédiate, sans nouveau blanc de 4 s (coupe-circuit) | |
-| R9 | Bouton **« resOS fonctionne »** (confirmation verte), rappeler | Tout refonctionne tout de suite | |
-| R10 | Bouton **« resOS lent »**. Appeler | Même comportement que R7, après 4 s d'attente au plus. Sans retour à « resOS fonctionne », arrêt automatique au bout de 30 min | |
-
-**R1 est le test qui compte** : une réservation que l'assistante annonce et que le carnet ne
-contient pas est la seule faute impardonnable de toute l'intégration.
 
 ## V. Les voix Mistral (Voxtral) — SCRUM-94, SCRUM-99
 
@@ -257,7 +236,7 @@ Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
 | P10 | Réservations → Semaine | Chaque réservation à son heure : heure, couverts, nom ; annulées barrées | |
 | P11 | Réservations → Jour → Modifier l'heure d'une réservation | La page se recharge, la réservation est à sa nouvelle heure | |
 | P12 | Réservations **sur téléphone** | S'ouvre sur la vue du **jour** | |
-| P13 | Établissement en resOS (bac à sable) → Réservations | Les demandes apparaissent « À valider » ; pas de bouton Modifier : resOS fait foi | |
+| P13 🤖 | Retrait de resOS (ASSISTANTE-204) : suite de tests ; puis, après le déploiement, ouvrir la fiche d'un établissement, « Ce que l'IA sait », Réservations et `/supervision` | Plus de menu « Carnet resOS », plus de choix « Carnet de réservations » dans la fiche ; les horaires se modifient ; le calendrier n'affiche ni « à valider » ni « Carnet incomplet » ; `/supervision` compte 20 contrôles, sans « Carnet resOS » ; `/admin/tenants/<id>/resos` répond 404 ; aucun établissement en `resos` en base (migration v26) | |
 | P14 | Super-admin → Réservations → « Tous les établissements », puis un seul | Tout le parc (le nom sur chaque carte), puis ce seul établissement | |
 | P15 | Barre latérale (ou barre du haut sur téléphone) : **Sombre**, puis **Clair**, puis **Comme l'appareil** | La page bascule aussitôt, sans rechargement ; le choix tient d'une page à l'autre et après déconnexion (ASSISTANTE-114) | |
 | P16 | Thème **Sombre** : parcourir Salle de contrôle, Appels, Réservations, une fiche | Tout est lisible : graphiques, calendrier, cartes, encadrés | |
@@ -396,6 +375,7 @@ sur un établissement resté sur la chaîne classique : c'est la comparaison qui
 | T15 | Après des appels sur les deux moteurs : « Santé & coûts » → « Coût par moteur » | Une ligne par moteur : appels, minutes, coût, coût à la minute ; « Voix GPT-Live (OpenAI) » a sa ligne dans la répartition | |
 | T16 | Se connecter en restaurateur, ouvrir sa fiche | Pas de « Moteur de l'appel » ; ni la fiche ni ses appels ne nomment GPT-Live | |
 | T17 🤖 (étages 1 et 2) | Trois réservations de suite sur GPT-Live, en confirmant chaque récapitulatif par un simple « oui » ; puis Admin → Appels et Réservations | Chaque « c'est enregistré » a sa table au carnet. Si un appel porte « À vérifier », sa fiche cite la phrase dite, un e-mail « À vérifier » est arrivé, et son résumé ne dit pas « a réservé » (ASSISTANTE-137) | ✅ 19/11 : trois réservations, étages 1 et 2 |
+| T25 🤖 (étage 1) | Réserver en donnant une information à la fois, puis en donnant jour, heure et nombre d'un coup ; compter les phrases où elle reprend toute la réservation (ASSISTANTE-203) | Deux au plus : « Je récapitule : …, c'est bien ça ? » avant d'enregistrer, puis « C'est enregistré : Robert, samedi vingt heures, quatre personnes. » après. Entre les deux, elle ne reprend que ce qu'on vient de dire (« Très bien, Robert. ») ; la disponibilité s'annonce sans tout répéter. Sur les deux moteurs | |
 | T18 | Après un appel « À vérifier » : `docker compose exec api` puis lire `delegations` dans le journal de l'appel | On lit ce que le cerveau a rendu à chaque travail confié : c'est ce qui dit lequel des deux modèles a annoncé à tort | |
 | T19 🤖 (étages 1 et 2) | Après quelques jours d'appels GPT-Live : chercher « génération du cerveau sans réponse » dans le journal du conteneur, et lire `generations_ms` au journal d'un appel | Une requête restée sans réponse est suivie d'un nouvel essai, et l'appel a quand même eu sa réponse ; les durées habituelles se lisent en millisecondes (ASSISTANTE-148) | |
 | T20 | Sans téléphone (tests) : une session refusée pour un établissement | Lui seul est à l'écart trois minutes ; « Santé & coûts » nomme l'établissement ; un deuxième établissement refusé pendant ce temps écarte tout le parc (ASSISTANTE-128) | |

@@ -88,7 +88,10 @@ _PAS_PU_ENREGISTRER = ("Excusez-moi, je n'ai pas pu l'enregistrer. Pouvez-vous r
 _FAIT = {"create_reservation": "la réservation est enregistrée",
          "modify_reservation": "la réservation est modifiée",
          "cancel_reservation": "la réservation est annulée",
-         "take_message": "le message est pris et sera transmis au restaurant"}
+         "take_message": "le message est pris et sera transmis au restaurant",
+         # ASSISTANTE-202 : l'audio est arrêté, le client doit l'entendre même si le cerveau
+         # n'a pas rendu sa phrase.
+         "stop_recording": "la suite de l'appel n'est plus enregistrée"}
 
 
 def _delai_generation() -> float:
@@ -277,10 +280,15 @@ Tu parles un français de France, standard et naturel, comme une Parisienne dont
 langue maternelle : aucun accent étranger, aucune intonation anglophone. Débit posé.
 Tu n'as AUCUN outil toi-même. Chaque fois que les consignes ci-dessus disent d'appeler
 un outil — vérifier un créneau, enregistrer, retrouver, modifier ou annuler une
-réservation, prendre un message — DÉLÈGUE ce travail, et dis une phrase courte pendant
-l'attente (« Je vérifie tout de suite. »). N'annonce jamais un résultat avant le retour
-de la délégation : ni « c'est possible », ni « c'est enregistré », ni « c'est annulé ».
+réservation, prendre un message, arrêter l'enregistrement de l'appel quand le client le
+refuse — DÉLÈGUE ce travail, et dis une phrase courte pendant l'attente (« Je vérifie
+tout de suite. »). N'annonce jamais un résultat avant le retour de la délégation : ni
+« c'est possible », ni « c'est enregistré », ni « c'est annulé », ni « l'appel n'est plus
+enregistré ».
 Ne devine pas. Si la délégation rend un refus, dis-le simplement et propose la suite.
+Récapitulatifs : deux complets au plus, la question avant de confier l'enregistrement,
+puis la confirmation après son retour. Entre les deux, ne reprends que l'information que
+le client vient de donner (« Très bien, Robert. »), jamais l'ensemble.
 """
 
 _CONSIGNES_ARRIERE = """
@@ -290,7 +298,9 @@ Tu es l'arrière-plan de l'assistante vocale : tu ne parles pas au client, c'est
 lui parle. Fais le travail demandé avec les outils, en suivant les règles ci-dessus, puis
 rends le résultat en une ou deux phrases factuelles : ce qui est fait, ce qui est refusé
 et pourquoi, ou l'information qu'il te manque. Écris les dates et les heures en toutes
-lettres, comme elles se disent. N'écris PAS de phrase d'attente (« Je vérifie tout de
+lettres, comme elles se disent. Une réservation créée se rend en confirmation complète :
+« C'est enregistré : Robert, samedi vingt heures, quatre personnes. » Un créneau libre
+s'annonce sans rien récapituler. N'écris PAS de phrase d'attente (« Je vérifie tout de
 suite. ») : l'assistante vient de la dire, elle la redirait.
 """
 
@@ -355,11 +365,10 @@ def accueil(tenant: Tenant) -> str:
 
 async def preparer(tenant: Tenant, caller_number: Optional[str],
                    demonstration: bool = False) -> tuple[Tenant, str]:
-    """L'établissement tel que l'appel le voit (horaires du carnet) et son prompt système,
-    comme le fait `bot.run_bot` : même fiche, mêmes règles, même nom du dernier passage."""
+    """L'établissement tel que l'appel le voit et son prompt système, comme le fait
+    `bot.run_bot` : même fiche, mêmes règles, même nom du dernier passage."""
     from .. import connecteurs
 
-    tenant = connecteurs.avec_horaires_du_carnet(tenant)
     nom_connu = None
     if caller_number:
         try:
@@ -649,7 +658,7 @@ class Appel:
             # (`_executer`) : on l'attend un instant, pour dire au client ce qui est vrai.
             if self._outils_en_cours - {asyncio.current_task()}:
                 await asyncio.wait(self._outils_en_cours - {asyncio.current_task()}, timeout=3)
-            faits = annonce.ecritures(self.outils_appeles[deja:])
+            faits = annonce.ecritures(self.outils_appeles[deja:]) + self._refus_appliques(deja)
             if faits:
                 # Le modèle n'a pas rendu sa phrase, mais l'écriture est faite : dire
                 # « rappelez » ferait réserver le client une seconde fois.
@@ -672,6 +681,13 @@ class Appel:
             texte = dementi
         await self.session.send(_evenement("session.commentary.append", delegation_id=delegation_id,
                                            content=texte[:1800]))
+
+    def _refus_appliques(self, deja: int) -> list[str]:
+        """« stop_recording » quand l'audio s'est réellement arrêté pendant ce travail
+        (ASSISTANTE-202) : ce n'est pas une écriture au sens d'`annonce`, mais le client
+        doit l'entendre."""
+        return [o["nom"] for o in self.outils_appeles[deja:] if o["nom"] == "stop_recording"
+                and '"recording_stopped"' in str(o.get("resultat") or "")]
 
     def _dementi(self, texte: str) -> Optional[str]:
         """Le cerveau rend « c'est enregistré » alors qu'aucun outil n'a rien enregistré de
@@ -904,6 +920,12 @@ class Appel:
 
     # -- Ce qui reste de l'appel ----------------------------------------------------------
 
+    def brancher_l_enregistreur(self, enregistreur) -> None:
+        """Au refus de l'appelant (ASSISTANTE-202), le cinquième de seconde gardé en tampon
+        par piste est écrit avant l'arrêt : il a été dit avant le refus."""
+        self.enregistreur = enregistreur
+        enregistreur.avant_refus(self.vider_les_tampons)
+
     def _enregistrer(self, piste: str, charge_b64: str) -> None:
         if self.enregistreur is None:
             return
@@ -1030,7 +1052,7 @@ async def run_live(websocket, session, stream_sid: str, call_sid: Optional[str],
                   prompt_systeme)
     enregistreur = Enregistreur(tenant.id, call_id)
     if await enregistreur.demarrer():
-        appel.enregistreur = enregistreur
+        appel.brancher_l_enregistreur(enregistreur)
     texte_accueil = accueil(tenant)
     appel._debut = time.monotonic()      # le délai de relance court à partir de l'accueil demandé
     await session.send(_evenement("session.commentary.append", delegation_id=None,

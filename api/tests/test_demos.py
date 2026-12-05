@@ -14,7 +14,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import connecteurs, db, demos, notifications, reservations, rgpd, taches, tenants, users
+from app import db, demos, notifications, reservations, rgpd, taches, tenants, users
 from app.main import app
 
 PAGE = """<html><head><title>Chez Marcel</title><style>.x{color:red}</style></head><body>
@@ -398,17 +398,6 @@ class TestAucunEssaiNePrevientUnVraiRestaurateur:
         finally:
             tenants.delete_tenant(t.id)
 
-    def test_le_carnet_d_une_demo_est_toujours_interne(self):
-        t = tenants.create_tenant("Chez Demo", "demo-424243")
-        try:
-            tenants.update_tenant(t.id, booking_provider="resos")
-            tenant = tenants.get_by_id(t.id)
-            assert connecteurs.fournisseur(tenant) == connecteurs.INTERNE
-            assert not connecteurs.est_resos(tenant)
-            assert type(connecteurs.pour(tenant)).__name__ == "ConnecteurInterne"
-        finally:
-            tenants.delete_tenant(t.id)
-
 
 @pytest.fixture()
 def client():
@@ -489,12 +478,11 @@ class TestLesPages:
             entete = _connecter(client)
             r = client.post(f"/admin/tenants/{t.id}", headers=entete, follow_redirects=False,
                             data={"name": "Chez Demo Fiche", "business_type": "restaurant", "language": "fr-FR",
-                                  "phone_number": "+33612345678", "notify_email": "vrai@restaurant.fr",
-                                  "booking_provider": "resos"})
+                                  "phone_number": "+33612345678", "notify_email": "vrai@restaurant.fr"})
             assert r.status_code == 303
             apres = tenants.get_by_id(t.id)
             assert apres.phone_number == "demo-424244" and tenants.est_demo(apres)
-            assert not apres.notify_email and apres.booking_provider in (None, "interne")
+            assert not apres.notify_email
             assert 'readonly' in client.get(f"/admin/tenants/{t.id}/edit").text
             r = client.post(f"/admin/tenants/{t.id}", headers=entete, follow_redirects=False,
                             data={"name": "Renommée", "business_type": "restaurant", "language": "fr-FR",

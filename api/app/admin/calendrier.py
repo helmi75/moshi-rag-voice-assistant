@@ -1,9 +1,9 @@
 """Le calendrier des réservations (SCRUM-112) : ce qui se calcule sans base ni réseau.
 
 Mois, semaine, jour : les bornes, la navigation, les titres en français, le regroupement
-par jour et par heure, et un statut COMMUN aux deux carnets — le nôtre (confirmée ou
-annulée) et resOS (à valider, validée, liste d'attente, refusée…). La page ne connaît que
-ce statut commun : elle n'a pas à savoir d'où vient une réservation pour la dessiner.
+par jour et par heure, et le statut de chaque réservation (confirmée ou annulée). Le
+statut est porté par la réservation (`etat`, `libelle`, `chip`) : la page n'a pas à savoir
+d'où elle vient pour la dessiner.
 """
 import calendar
 from datetime import date, timedelta
@@ -12,20 +12,6 @@ from typing import Iterable, Optional
 from .. import horloge
 
 VUES = ("mois", "semaine", "jour", "liste")
-
-# Statut resOS → (état commun, libellé, pastille). « Annulée » regroupe tout ce qui ne
-# viendra pas : ces réservations restent visibles, barrées, mais ne comptent pas.
-_RESOS = {
-    "request": ("a_valider", "À valider", "chip-warn"),
-    "approved": ("confirmee", "Validée", "chip-good"),
-    "waitlist": ("attente", "Liste d'attente", "chip-warn"),
-    "arrived": ("confirmee", "Arrivée", "chip-good"),
-    "seated": ("confirmee", "Installée", "chip-good"),
-    "left": ("confirmee", "Partie", ""),
-    "declined": ("annulee", "Refusée", "chip-bad"),
-    "canceled": ("annulee", "Annulée", "chip-bad"),
-    "no_show": ("annulee", "Absente", "chip-bad"),
-}
 
 # Plage d'heures affichée en vues semaine et jour, élargie si une réservation en sort.
 HEURE_MIN, HEURE_MAX = 11, 23
@@ -37,12 +23,6 @@ def interne(r: dict, tenant_id: int) -> dict:
             "etat": "annulee" if annulee else "confirmee",
             "libelle": "Annulée" if annulee else "Confirmée",
             "chip": "chip-bad" if annulee else "chip-good"}
-
-
-def resos(r: dict, tenant_id: int) -> dict:
-    etat, libelle, chip = _RESOS.get(r.get("statut"), ("confirmee", r.get("statut") or "—", ""))
-    return {**r, "tenant_id": tenant_id, "source": "resos", "modifiable": False,
-            "etat": etat, "libelle": libelle, "chip": chip}
 
 
 def ancre(brut: Optional[str], aujourd_hui: date) -> date:
@@ -106,7 +86,6 @@ def resume(resas: Iterable[dict]) -> dict:
     actives = [r for r in resas if r["etat"] != "annulee"]
     return {"reservations": len(actives),
             "couverts": sum(int(r.get("party_size") or 0) for r in actives),
-            "a_valider": sum(1 for r in actives if r["etat"] == "a_valider"),
             "annulees": sum(1 for r in resas if r["etat"] == "annulee")}
 
 

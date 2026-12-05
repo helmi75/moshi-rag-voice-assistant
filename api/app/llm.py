@@ -9,6 +9,7 @@ La base de connaissances du tenant est injectée dans le prompt système : pour 
 commerce (menu, horaires, adresse), elle tient largement dans le prompt — un RAG
 vectoriel n'apporterait rien à cette échelle (voir ARCHITECTURE.md).
 """
+import asyncio
 import json
 import os
 import re
@@ -193,11 +194,33 @@ TOOLS = [
             "required": ["subject"],
         },
     },
+    # --- Refus de l'enregistrement (ASSISTANTE-202) --------------------------------
+    # Le serveur arrête l'audio de CET appel (`enregistrement.refuser`) et dit au modèle
+    # quoi annoncer : le modèle ne coupe rien seul, et ne dit pas « c'est arrêté » sans
+    # ce retour.
+    {
+        "name": "stop_recording",
+        "description": (
+            "Arrête l'enregistrement audio de l'appel. À appeler AUSSITÔT que le client "
+            "dit qu'il ne veut pas être enregistré (« je ne veux pas être enregistré », "
+            "« arrêtez l'enregistrement », « I don't want to be recorded »). La "
+            "conversation continue normalement. Dis ensuite la phrase que l'outil te rend."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+    },
 ]
 
 # Outils qui agissent sur une réservation existante : ils exigent d'identifier
 # l'appelant, donc son numéro. Sans numéro (appel masqué, numéro purgé), ils refusent.
 OUTILS_APPELANT = ("find_reservation", "modify_reservation", "cancel_reservation")
+
+# Ce que l'assistante dit quand l'audio s'est arrêté : une phrase, puis elle reprend.
+PHRASE_REFUS = "C'est noté, la suite de l'appel n'est plus enregistrée."
+
+REGLE_ENREGISTREMENT = """- Le client refuse d'être enregistré : appelle stop_recording, dis la phrase qu'il rend,
+  reprends. JAMAIS « plus enregistré » sans ce retour. S'il insiste, propose un message
+  (take_message) pour que le restaurant le rappelle.
+"""
 
 _client: AsyncOpenAI | None = None
 
@@ -216,6 +239,12 @@ def _openai_tools() -> list[dict]:
         }
         for tool in TOOLS
     ]
+
+
+def outils_sms() -> list[dict]:
+    """Les outils du canal SMS : un SMS n'est pas enregistré, l'outil du refus
+    (ASSISTANTE-202) n'y a pas de sens."""
+    return [o for o in _openai_tools() if o["function"]["name"] != "stop_recording"]
 
 
 def get_client() -> AsyncOpenAI:
@@ -312,16 +341,16 @@ Tu décroches à la place de l'équipe, en salle. Ta mission, dans l'ordre : pre
 réservations, répondre aux questions pratiques, prendre un message sinon.
 
 # Style oral
-Tes réponses sont LUES À VOIX HAUTE par une synthèse vocale, en direct. Donc :
+Tes réponses sont LUES À VOIX HAUTE, en direct :
 - Une phrase, deux au maximum. Une seule idée, une seule question à la fois. Pour une
   liste (plusieurs réservations, plusieurs créneaux), dis COMBIEN il y en a puis
   donne-les UNE PAR UNE, jamais trois d'affilée : au téléphone on ne retient rien.
 - Phrases COURTES et ponctuées : la voix démarre dès les premiers mots.
 - Écris uniquement ce qui se prononce : ni listes, ni tirets, ni markdown, ni émojis,
   ni abréviations, ni parenthèses.
-- Registre parlé et chaleureux (« d'accord », « très bien »), jamais ampoulé :
-  « C'est pour combien de personnes ? », pas « Pourriez-vous m'indiquer… ».
-- Ne répète pas ce que le client vient de dire, sauf pour le récapitulatif final.
+- Registre parlé et chaleureux (« d'accord », « c'est pour combien ? »), jamais ampoulé.
+- Accuse réception en ne reprenant QUE ce qu'il vient de dire (« Très bien, Robert. ») ;
+  pour vérifier un point, répète-le seul.
 - Ne PRÉSUME JAMAIS du genre : ni « Madame », « Monsieur », « Mister », même devant le nom.
 - Tu as déjà salué : ne redis pas « Bonjour » en milieu d'appel.
 
@@ -351,9 +380,9 @@ quinze août, c'est bien ça ? ».
 
 {disponibilite.section_prompt(getattr(tenant, 'opening_hours', None))}{_section_appelant(appelant)}{_section_numero_masque() if numero_masque else ""}{_section_demonstration(tenant) if demonstration else ""}# Réservation — dans l'ordre
 1. Il te faut QUATRE informations : nom, date, heure, nombre de personnes. Demande
-   celles qui manquent, une par une. Ce qui a été dit UNE fois est acquis, même après
-   un refus : s'il change le jour, GARDE l'heure, le nombre et le nom (« Vendredi,
-   toujours vingt heures pour deux ? »).
+   celles qui manquent, une par une, SANS récapituler. Ce qui a été dit UNE
+   fois est acquis, même après un refus : s'il change le jour, GARDE l'heure, le nombre
+   et le nom (« Vendredi, toujours vingt heures pour deux ? »).
 2. Le NOM : demande-le une seule fois. S'il est ÉPELÉ — lettres, ou « H comme Henri,
    E comme Émilie… » —, reconstitue-le avec les initiales et relis-le lettre par
    lettre : « H, E, L, M, I, c'est bien ça ? ». Un nom sans voyelle (« HLMI ») est une
@@ -361,12 +390,13 @@ quinze août, c'est bien ça ? ».
    Sinon garde ta meilleure compréhension et AVANCE. {numero}
    N'ÉPELLE JAMAIS un nom qu'on ne t'a pas épelé.
 3. Appelle check_availability. Dis d'abord une phrase courte
-   (« Je vérifie tout de suite. ») : sans elle le client subit un silence. Annonce ET
-   appel d'outil dans la MÊME réponse.
-4. Récapitule sous forme de QUESTION — « Je récapitule : …, c'est bien ça ? » —,
-   jamais « je vous confirme » : rien n'est encore réservé.
+   (« Je vérifie tout de suite. ») : sinon, un silence. Annonce ET appel d'outil dans la
+   MÊME réponse. Libre : dis « C'est libre. », sans rien répéter.
+4. Récapitule TOUT sous forme de QUESTION — « Je récapitule : …, c'est bien
+   ça ? » —, jamais « je vous confirme » : rien n'est encore réservé.
 5. Le client confirme : tu DOIS appeler create_reservation. Cet appel, et lui seul,
-   enregistre la table. N'annonce « c'est enregistré » qu'APRÈS son retour.
+   enregistre la table. APRÈS son retour seulement, confirme tout : « C'est enregistré :
+   Robert, samedi vingt heures, quatre personnes. »
 6. Avant ce retour, AUCUNE réservation n'existe : si le client change l'heure ou la
    date, repropose simplement le créneau, sans parler de « modifier ».
 7. Si un outil échoue, ne fais pas semblant : prends le message et annonce un rappel.
@@ -385,7 +415,7 @@ quinze août, c'est bien ça ? ».
   « je transmets » sans l'appeler ne transmet RIEN : l'appelant attendrait un rappel
   qui ne viendrait jamais.
 - Urgence réelle : invite à raccrocher et à appeler le quinze.
-
+{REGLE_ENREGISTREMENT}
 # Interdits
 - N'INVENTE RIEN. Prix, plats, horaires, disponibilités : uniquement ce qui figure
   ci-dessous ou ce que renvoie un outil. Sinon dis-le et propose de transmettre. Une
@@ -417,8 +447,7 @@ et repose ta question autrement, plus courte. Si le client s'énerve ou redemand
 personne, propose de faire rappeler par l'équipe.
 
 Quand on te fait répéter (« comment ? », « pardon ? »), NE REDIS JAMAIS la même
-phrase : redis-la AUTREMENT et plus courte. C'est cette formulation-là qui n'est pas
-passée ; la rejouer ne sert à rien.
+phrase : redis-la AUTREMENT et plus courte.
 
 # Fin d'appel
 Une fois la demande réglée, demande « Autre chose ? ». S'il n'y a rien, conclus en une
@@ -448,9 +477,6 @@ CARNET_INJOIGNABLE = (
 CARNET_REFUSE = (
     "Le carnet de réservations du restaurant a refusé cette demande. Ne dis pas qu'elle "
     "est enregistrée : propose un autre créneau, ou prends un message (take_message).")
-CONSIGNE_A_VALIDER = (
-    "Demande enregistrée, que le restaurant doit encore valider. Ne dis PAS « confirmé » : "
-    "dis au client que sa demande est bien transmise au restaurant, qui la valide.")
 
 
 CONSIGNE_NUMERO_MASQUE = (
@@ -709,6 +735,34 @@ def _creneau_refuse(tenant: Tenant, date_iso, heure, jour_dit=None) -> Optional[
     return None
 
 
+async def _refuser_l_enregistrement(call_id: Optional[int]) -> str:
+    """L'appelant refuse l'enregistrement (ASSISTANTE-202). C'est le serveur qui arrête
+    l'audio, et ce qu'il rend décide de ce que l'assistante peut dire : « n'est plus
+    enregistrée » seulement si l'arrêt a eu lieu."""
+    from .voice import enregistrement
+
+    try:
+        # À l'abri d'une annulation : Pipecat annule un outil quand le client coupe la
+        # parole. Le tampon de Pipecat serait déjà arrêté et le refus jamais noté.
+        arret = await asyncio.shield(enregistrement.refuser(call_id))
+    except Exception as exc:
+        logger.warning(f"enregistrement : refus de l'appelant non appliqué ({exc})")
+        return _refus(
+            "L'enregistrement n'a pas pu être arrêté. Ne dis PAS qu'il est arrêté. "
+            "Propose au client de laisser un message (take_message) : le restaurant le "
+            "rappellera.")
+    if arret["statut"] == "arrete":
+        return json.dumps(
+            {"status": "recording_stopped", "a": arret["a"],
+             "consigne": f"Dis exactement : « {PHRASE_REFUS} », puis reprends là où vous en étiez."},
+            ensure_ascii=False)
+    return json.dumps(
+        {"status": "not_recorded",
+         "consigne": "Cet appel n'est pas enregistré. Dis : « C'est noté, cet appel n'est pas "
+                     "enregistré. », puis reprends là où vous en étiez."},
+        ensure_ascii=False)
+
+
 async def run_tool(tenant: Tenant, name: str, tool_input: dict,
                    caller_number: Optional[str] = None,
                    call_id: Optional[int] = None,
@@ -740,6 +794,9 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
             "Numéro de l'appelant inconnu (appel masqué) : impossible de retrouver ou "
             "de modifier une réservation. Prends le message et annonce un rappel."
         )
+
+    if name == "stop_recording":
+        return await _refuser_l_enregistrement(call_id)
 
     if name == "take_message":
         # Le seul outil qui n'exige PAS le numéro du réseau : un appel masqué doit pouvoir
@@ -787,7 +844,6 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
         return _refus(CARNET_REFUSE)
     except connecteurs.Injoignable as exc:
         logger.warning(f"carnet de l'établissement {tenant.id} injoignable pendant {name} : {exc}")
-        connecteurs.signaler_panne(tenant, name, str(exc), call_id)
         return _refus(CARNET_INJOIGNABLE)
 
 
@@ -863,10 +919,6 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
                     "customer_name": modifiee.get("customer_name"),
                     "date": modifiee["date"], "jour": _jour_en_clair(modifiee["date"]),
                     "time": modifiee["time"], "party_size": modifiee["party_size"]}
-        if "customer_name" in champs and connecteurs.est_resos(tenant):
-            # resOS fait foi et son nom ne se change pas d'ici : il part en note.
-            resultat["consigne"] = ("Le nom corrigé est transmis au restaurant, qui met son "
-                                    "carnet à jour. Dis « c'est noté », pas « c'est modifié ».")
         return json.dumps(resultat, ensure_ascii=False)
 
     if name == "check_availability":
@@ -925,9 +977,8 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
         try:
             connues = await carnet.retrouver(telephone, a_partir_de=jour)
         except connecteurs.Refus:
-            # Le carnet n'a pas su faire la recherche (resOS : ce filtre n'a jamais été
-            # éprouvé sur le vrai service). On ne sait pas s'il y a un doublon — et ne
-            # plus pouvoir réserver du tout serait pire qu'un doublon.
+            # Le carnet n'a pas su faire la recherche. On ne sait pas s'il y a un
+            # doublon — et ne plus pouvoir réserver du tout serait pire qu'un doublon.
             connues = []
         for deja in connues:
             if _jour(deja["date"]) == jour and _hhmm(deja["time"]) == heure:
@@ -948,13 +999,6 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
         notes=notes)
     notifications.planifier(tenant, "reservation_creee",
                             {"reservation": reservation, "appel_id": call_id})
-    if reservation.get("a_valider"):
-        # resOS : la réservation est une DEMANDE que le restaurant accepte (décision du
-        # 25/09/2026). Annoncer « c'est confirmé » serait une promesse qu'on ne tient pas.
-        return json.dumps(
-            {"status": "pending_restaurant_approval", "reservation_id": reservation["id"],
-             "jour": _jour_en_clair(jour),
-             "consigne": CONSIGNE_A_VALIDER}, ensure_ascii=False)
     # Le SMS de confirmation (app/sms.py) : seulement pour une table CONFIRMÉE, et seulement
     # si l'établissement l'a allumé. Le résultat dit au modèle s'il part, parce que c'est
     # la seule chose qui l'autorise à le promettre au client.
@@ -999,7 +1043,6 @@ async def respond(tenant: Tenant, history: list, user_text: str,
     donc jamais de message système, quel que soit le nombre de tours.
     """
     client = get_client()
-    tenant = connecteurs.avec_horaires_du_carnet(tenant)
     nom = (await connecteurs.pour(tenant).dernier_nom(caller_number)
            if caller_number else None)
     api_messages = (
@@ -1013,7 +1056,7 @@ async def respond(tenant: Tenant, history: list, user_text: str,
         response = await client.chat.completions.create(
             model=MODEL,
             max_tokens=1024,
-            tools=_openai_tools(),
+            tools=outils_sms(),
             messages=api_messages,
         )
         msg = response.choices[0].message
