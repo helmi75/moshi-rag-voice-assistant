@@ -196,6 +196,7 @@ Maintenant il dit lequel des quatre maillons l'a produit.
 | P1 | Rappeler du même numéro après B1 et demander une table | Elle **propose** « au nom de Martin ? » au lieu de le demander ; un autre nom donné est celui retenu | |
 | R1 | Lancer `/opt/backups/backup-db.sh` à la main | Finit par « copie distante ok » ; `rclone ls` montre l'archive ; sonde « Sauvegarde » verte | |
 | C7 | Admin → Réservations → vue Jour → « Annuler » | Carte **barrée**, toujours là : l'admin n'efface plus | |
+| D1 | Sans téléphone (audit 05/12/2026) : `/docs`, `/redoc`, `/openapi.json` en production | **404** les trois (pas de carte d'API offerte) ; `EXPOSER_DOCS_API=1` (préprod, dev local) → 200 | |
 
 **O1 est le défaut critique de l'audit** : la disponibilité répondait toujours oui, et
 « lundi 20 h » était pris un jour de fermeture. **S1 conditionne S2** : tant qu'une seule

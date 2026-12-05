@@ -43,7 +43,20 @@ async def _cycle_de_vie(_app: FastAPI):
         await _arreter_taches_de_fond()
 
 
-app = FastAPI(title="Voice Assistant SaaS", lifespan=_cycle_de_vie)
+# Swagger (`/docs`), ReDoc (`/redoc`) et le schéma `/openapi.json` dressent la carte
+# complète de l'API — au 05/12/2026, 80 routes, dont la structure multi-établissement
+# (`/admin/tenants/{tenant_id}/…`) et les webhooks Twilio. Les routes restent protégées,
+# mais ce plan offert fait gagner du temps à qui scanne (audit sécurité du 05/12/2026).
+# Fermés par défaut, comme `/metrics` et `/supervision` : pas de réglage = pas de route.
+# Les rouvrir (dev local, préproduction) demande EXPOSER_DOCS_API=1.
+_exposer_docs = os.getenv("EXPOSER_DOCS_API", "").strip().lower() in ("1", "true")
+app = FastAPI(
+    title="Voice Assistant SaaS",
+    lifespan=_cycle_de_vie,
+    docs_url="/docs" if _exposer_docs else None,
+    redoc_url="/redoc" if _exposer_docs else None,
+    openapi_url="/openapi.json" if _exposer_docs else None,
+)
 
 db.init_db()
 tenants.seed_demo_tenant()

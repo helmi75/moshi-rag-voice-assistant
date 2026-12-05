@@ -35,6 +35,11 @@ services:
       # Restaurant de démonstration semé dans une base VIDE (numéro = TWILIO_NUMBER).
       # Il n'est plus jamais réaligné ensuite : l'admin fait foi. 0 = ne rien semer.
       SEED_DEMO: "${SEED_DEMO:-1}"
+      # Documentation d'API interactive (Swagger /docs, ReDoc /redoc, /openapi.json).
+      # Vide (défaut) = les trois routes n'existent pas, pour ne pas offrir la carte de
+      # l'API en production (audit sécurité 05/12/2026). 1 = les rouvrir (dev local, ou
+      # la préproduction via son propre .env).
+      EXPOSER_DOCS_API: "${EXPOSER_DOCS_API:-}"
       # Signature des requêtes Twilio (X-Twilio-Signature). PUBLIC_URL = l'origine publique
       # exacte configurée dans la console (https://app.exemple.fr) ; vide, elle est dérivée
       # de PUBLIC_WS_URL. TWILIO_SIGNATURE : enforce (défaut dès qu'un jeton existe),
