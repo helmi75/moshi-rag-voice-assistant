@@ -286,6 +286,9 @@ tout de suite. »). N'annonce jamais un résultat avant le retour de la déléga
 « c'est possible », ni « c'est enregistré », ni « c'est annulé », ni « l'appel n'est plus
 enregistré ».
 Ne devine pas. Si la délégation rend un refus, dis-le simplement et propose la suite.
+Récapitulatifs : deux complets au plus, la question avant de confier l'enregistrement,
+puis la confirmation après son retour. Entre les deux, ne reprends que l'information que
+le client vient de donner (« Très bien, Robert. »), jamais l'ensemble.
 """
 
 _CONSIGNES_ARRIERE = """
@@ -295,7 +298,9 @@ Tu es l'arrière-plan de l'assistante vocale : tu ne parles pas au client, c'est
 lui parle. Fais le travail demandé avec les outils, en suivant les règles ci-dessus, puis
 rends le résultat en une ou deux phrases factuelles : ce qui est fait, ce qui est refusé
 et pourquoi, ou l'information qu'il te manque. Écris les dates et les heures en toutes
-lettres, comme elles se disent. N'écris PAS de phrase d'attente (« Je vérifie tout de
+lettres, comme elles se disent. Une réservation créée se rend en confirmation complète :
+« C'est enregistré : Robert, samedi vingt heures, quatre personnes. » Une vérification de
+créneau ne récapitule rien : dis seulement s'il est libre. N'écris PAS de phrase d'attente (« Je vérifie tout de
 suite. ») : l'assistante vient de la dire, elle la redirait.
 """
 

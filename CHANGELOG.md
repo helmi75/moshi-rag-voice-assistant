@@ -7,6 +7,25 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Moins de récapitulatifs, plus naturels (05/12/2026, ASSISTANTE-203)
+
+### Modifié
+- L'assistante collecte nom, jour, heure et nombre sans récapituler entre deux, accuse
+  réception en reprenant la seule information reçue (« Très bien, Robert. »), annonce
+  une disponibilité sans tout répéter, et fait deux récapitulatifs complets au plus : la
+  question avant `create_reservation`, puis la confirmation complète après son retour
+  (« C'est enregistré : Robert, samedi vingt heures, quatre personnes. »). Même règle dans
+  les consignes de GPT-Live : la voix ne dit « c'est enregistré » qu'au retour du travail
+  confié, et le cerveau rend alors la confirmation complète. La correction d'un nom mal
+  compris est inchangée.
+- Le prompt reste sous son plafond (7 744 caractères) : la règle se paie par des
+  formulations resserrées, aucune règle retirée.
+
+### Ajouté
+- `scripts/banc_recapitulatifs.py` : un client écrit et le modèle de production, outils
+  simulés, compte des récapitulatifs complets par appel, prompt de main contre prompt de la
+  branche.
+
 ## Non publiée — L'appelant peut refuser l'enregistrement (05/12/2026, ASSISTANTE-202)
 
 ### Ajouté
