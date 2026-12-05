@@ -46,6 +46,13 @@ def texte_de_la_conversation(context) -> Optional[str]:
         return None
 
 
+def brancher_le_refus(enregistreur, audiobuffer) -> None:
+    """Au refus de l'appelant (ASSISTANTE-202), le tampon de Pipecat (jusqu'à dix secondes)
+    est vidé dans les fichiers, puis il cesse d'enregistrer. Sans ce vidage, la phrase même
+    du refus, dite avant lui, serait perdue ; après lui, plus rien n'arrive au disque."""
+    enregistreur.avant_refus(audiobuffer.stop_recording)
+
+
 def make_tool_handler(
     tenant: Tenant,
     created_reservations: list[int | str] | None = None,
@@ -848,6 +855,8 @@ async def run_bot(
                 # ferait bégayer la voix.
                 enregistreur.ecrire("appelant", audio_client)
                 enregistreur.ecrire("assistante", audio_bot)
+
+            brancher_le_refus(enregistreur, audiobuffer)
     except Exception as exc:  # pragma: no cover — vérifié par mutation
         logger.warning(f"enregistrement indisponible ({exc}) — l'appel continue sans")
         audiobuffer = None

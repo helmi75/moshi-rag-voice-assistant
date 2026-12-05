@@ -102,6 +102,12 @@
 <audio controls preload="none" style="width: 100%"
        src="/admin/calls/{{ call.id }}/audio.wav?piste=mixte"></audio>
 {% endif %}
+{% if call.enregistrement_refuse %}
+{# ASSISTANTE-202 : le début reste réécoutable, la suite n'a jamais été écrite. #}
+{% if not call.recording_bytes %}<p class="section-label">Enregistrement</p>{% endif %}
+<p class="muted">Enregistrement interrompu à la demande de l'appelant, à {{ call.enregistrement_refuse }}.
+   La transcription continue jusqu'à la fin de l'appel.</p>
+{% endif %}
 {% if request.state.user.is_superadmin and (call.journal or call.recording_bytes) %}
 <p class="section-label">
   <a href="/admin/calls/{{ call.id }}/diagnostic">Diagnostic — réécouter et disséquer →</a>

@@ -25,7 +25,7 @@ infraction et Helmane aussi. C'est le seul point de ce document qui bloque une s
 | Prise de réservation par téléphone | Nom, téléphone, date, heure, couverts, demandes particulières | Exécution du contrat entre le restaurant et son client | **365 j** après la date de réservation |
 | Journal des appels (qualité, facturation) | Numéro appelant, horodatage, durée, coût | Intérêt légitime du restaurant (preuve, qualité de service) | Numéro : **90 j** · ligne anonymisée : conservée |
 | Transcription de conversation | Contenu intégral de ce que dit l'appelant | Intérêt légitime (diagnostic technique) | **30 j** |
-| **Enregistrement audio** (#88) | **La voix** de l'appelant et celle de l'assistante, deux pistes séparées | Intérêt légitime : diagnostiquer et corriger la qualité de l'interaction | **30 j, et jamais plus que la transcription** |
+| **Enregistrement audio** (#88) | **La voix** de l'appelant et celle de l'assistante, deux pistes séparées. **L'appelant peut s'y opposer en cours d'appel** (ASSISTANTE-202) : il le dit, l'audio cesse d'être écrit aussitôt, ce qui précède est gardé (il avait entendu la mention), l'instant du refus est noté au journal de l'appel et sur sa fiche. La transcription et le journal de bord continuent | Intérêt légitime : diagnostiquer et corriger la qualité de l'interaction | **30 j, et jamais plus que la transcription** |
 | **Message vocal laissé pendant une panne** (ASSISTANTE-118) | La voix de l'appelant, qui dicte lui-même son message après l'annonce « laissez votre nom, votre numéro et votre demande » | Intérêt légitime du restaurant : rappeler le client que l'assistante n'a pas pu servir | Comme un enregistrement d'appel : **30 j**. Enregistré par Twilio, **rapatrié chez nous puis effacé de chez Twilio** dès qu'il est prêt (`app/repondeur.py`) |
 | **Demande de rappel laissée sur le site** (ASSISTANTE-119) | Le numéro saisi par le visiteur, l'heure, ce que l'appel est devenu. Hors de la plage de rappel (ASSISTANTE-125), personne n'est appelé : le numéro est envoyé par e-mail à Helmane, qui rappelle lui-même. **Responsable : Helmane** (ce n'est pas la donnée d'un restaurant client) | Consentement : le visiteur saisit lui-même son numéro pour être rappelé | **30 j** (`RETENTION_RAPPEL_JOURS`) ; l'appel lui-même suit les lignes ci-dessus |
 | **Démonstration personnalisée** (ASSISTANTE-139) | Le nom et la ville d'un restaurant démarché, l'adresse de son site et ce que ce site public dit de lui (adresse, téléphone du restaurant, carte, horaires…), avec la phrase-source de chaque information. Aucune donnée d'un client final ; le téléphone relevé est celui de l'établissement, publié par lui. **Démo 5 (ASSISTANTE-145)** : le portable du gérant rappelé en rendez-vous, saisi par Helmi devant lui, et son appel d'essai (journal, transcription, enregistrement annoncé au décroché, réservation d'essai) restent dans l'établissement d'essai et s'effacent avec lui ; le numéro n'est gardé nulle part ailleurs (ni journal applicatif complet : deux chiffres seulement). **Responsable : Helmane**. Sources : le site du restaurant et, en préproduction, sa **fiche Google Maps** (ASSISTANTE-189, `app/fiche_maps.py` ; gosom). De la fiche, **seuls** le nom, la catégorie, l'adresse, le téléphone, le site, les horaires, la description et l'accessibilité de l'établissement sont lus ; **aucune donnée de personne n'est gardée** : ni avis, ni nom ou photo de leurs auteurs, ni propriétaire, ni e-mail (les colonnes du CSV de gosom qui les portent ne sont jamais copiées, ni journalisées, ni mises en base). gosom n'écrit rien sur disque (`tmpfs`) et la recherche y est effacée juste après la lecture, même en cas d'échec | Intérêt légitime : préparer un rendez-vous commercial avec une information que l'établissement a lui-même publiée | **30 j** (`RETENTION_DEMO_JOURS`), puis effacement automatique de la ligne et de l'établissement d'essai (`app/demos.py`, appelée par la purge) ; effacement manuel possible à tout moment depuis l'admin |
@@ -188,6 +188,17 @@ Le mot « enregistré » n'apparaît **que si l'enregistrement a réellement lie
 interrupteur pilote les deux (`enregistrement.actif()` exige `mention_active()`). On
 n'enregistre donc jamais sans l'avoir dit — et on ne prétend jamais enregistrer sans le
 faire.
+
+**Droit d'opposition, au téléphone (ASSISTANTE-202).** L'appelant qui dit, en français ou
+en anglais, qu'il ne veut pas être enregistré est entendu sur-le-champ : l'outil
+`stop_recording` passe par `llm.run_tool`, et c'est le serveur (`enregistrement.refuser`)
+qui arrête l'écriture de l'audio de CET appel. L'assistante ne dit « la suite de l'appel
+n'est plus enregistrée » que si l'arrêt a eu lieu ; sinon elle ne prétend rien et propose
+un message. Ce qui a été enregistré avant le refus est gardé, sous la durée ordinaire :
+l'appelant avait entendu la mention. La transcription écrite continue, sous sa propre
+durée : seul l'audio s'arrête. S'il ne veut rien laisser du tout, elle propose de laisser
+un message pour être rappelé par le restaurant. Garde-fous de mutation :
+`scripts/mutation_check.py`, « Refus de l'enregistrement par l'appelant ».
 
 Deux informations, les seules qui tiennent au téléphone : il parle à une machine, et ce
 qu'il dit est traité. Le détail (durées, droits, contact) relève d'une information de
