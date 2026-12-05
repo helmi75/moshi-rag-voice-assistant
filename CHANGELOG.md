@@ -7,6 +7,22 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — L'appelant peut refuser l'enregistrement (05/12/2026, ASSISTANTE-202)
+
+### Ajouté
+- L'appelant qui dit, en français ou en anglais, qu'il ne veut pas être enregistré est
+  entendu : un septième outil, `stop_recording`, passe par `llm.run_tool`, et c'est le
+  serveur qui arrête l'écriture de l'audio de cet appel (`enregistrement.refuser`). Le
+  tampon du moteur (jusqu'à dix secondes dans Pipecat, un cinquième de seconde dans
+  GPT-Live) est écrit d'abord : ce qui a été dit avant le refus est gardé, plus un octet
+  après. La transcription et le journal de bord continuent.
+- L'assistante dit « C'est noté, la suite de l'appel n'est plus enregistrée. » et reprend
+  là où elle en était, seulement si l'arrêt a eu lieu ; s'il insiste, elle propose de
+  laisser un message. Les deux moteurs (pipeline et GPT-Live) sont concernés.
+- Le journal de l'appel note `refus_appelant` (« mm:ss ») ; la fiche de l'appel dit
+  « Enregistrement interrompu à la demande de l'appelant ».
+- Quatre garde-fous de mutation ; registre de `docs/RGPD.md` mis à jour.
+
 ## Non publiée — GPT-Live passe en 1.1 (03/12/2026, ASSISTANTE-195)
 
 ### Modifié

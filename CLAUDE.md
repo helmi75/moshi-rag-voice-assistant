@@ -172,8 +172,9 @@ Twilio ─▶ POST /twilio/voice (signé) ─▶ TwiML <Connect><Stream>, puis <
 
 - `main.py` : webhooks Twilio (tous derrière `twilio_signature.exiger`), flux média,
   `/health` (sonde de vie, sans auth) et `/supervision` (sonde d'état, 503 = alerte).
-- `llm.py` : prompt système + six outils (`check_availability`, `create_reservation`,
-  `find_reservation`, `modify_reservation`, `cancel_reservation`, `take_message`),
+- `llm.py` : prompt système + sept outils (`check_availability`, `create_reservation`,
+  `find_reservation`, `modify_reservation`, `cancel_reservation`, `take_message`,
+  `stop_recording` quand l'appelant refuse l'enregistrement),
   partagés par la voix et le SMS. `llm.run_tool` est le **seul** endroit où un outil
   écrit ; les refus (créneau fermé, nom manquant) sont décidés par le serveur, pas par le
   modèle. La fiche de l'établissement est injectée entière dans le prompt (pas de RAG).
