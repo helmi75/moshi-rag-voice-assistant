@@ -437,7 +437,7 @@ class TestLaSession:
         assert delegation["responses"]["model"] == "gpt-6-luna"
         assert delegation["responses"]["parallel_tool_calls"] is False
         noms = [o["name"] for o in delegation["responses"]["tools"]]
-        assert noms == [o["name"] for o in llm.TOOLS] and len(noms) == 6
+        assert noms == [o["name"] for o in llm.TOOLS] and len(noms) == 7  # 7e : stop_recording (ASSISTANTE-202)
         for outil in delegation["responses"]["tools"]:
             assert outil["type"] == "function" and outil["parameters"]["type"] == "object"
 
