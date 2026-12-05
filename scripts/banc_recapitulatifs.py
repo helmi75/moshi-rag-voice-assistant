@@ -20,7 +20,6 @@ Deux temps, parce que la clé OpenRouter ne vit que sur le serveur (`memory` : b
 Coût : de l'ordre de 0,30 $ pour 60 conversations avec google/gemini-3.1-flash-lite.
 """
 import argparse
-import asyncio
 import base64
 import json
 import os
