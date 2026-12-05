@@ -69,8 +69,10 @@ class TestLaMigration:
             conn = sqlite3.connect(chemin)
             for tid, valeur in zip(ids, ("resos", "resos_demo", None, "interne")):
                 conn.execute("UPDATE tenants SET booking_provider = ? WHERE id = ?", (valeur, tid))
-            version = conn.execute("PRAGMA user_version").fetchone()[0]
-            conn.execute(f"PRAGMA user_version = {version - 1}")
+            # Rejouer à partir de v26, quel que soit le nombre de migrations venues après.
+            v26 = next(n for n, script in enumerate(db._MIGRATIONS)
+                       if "booking_provider IN ('resos', 'resos_demo')" in script)
+            conn.execute(f"PRAGMA user_version = {v26}")
             conn.commit()
             conn.close()
             db.init_db()

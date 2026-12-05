@@ -86,8 +86,8 @@ class TestPasDeSecondeReservation:
         assert len(_tables(resto)) == 1
 
     def test_un_carnet_qui_ne_sait_pas_chercher_n_empeche_pas_de_reserver(self, resto):
-        """resOS : la recherche par numéro n'a jamais été éprouvée sur le vrai service. Si
-        elle est refusée, on ne sait pas s'il y a un doublon — mais on réserve."""
+        """Un carnet externe peut refuser la recherche par numéro. On ne sait alors pas
+        s'il y a un doublon — mais on réserve."""
         from app import connecteurs
         from app.connecteurs import interne
 

@@ -3,7 +3,7 @@ ouvre la réservation, son client et la conversation qui l'a prise.
 
 Ce qui compte : on y retrouve bien la conversation (transcription) de l'appel qui a pris
 la réservation, l'historique du client, une réservation sans appel ne donne pas une page
-vide, resOS marche aussi — et un restaurateur ne lit JAMAIS la réservation d'un autre,
+vide — et un restaurateur ne lit JAMAIS la réservation d'un autre,
 même en mettant son propre établissement dans l'adresse."""
 import base64
 import json
@@ -12,7 +12,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from app import calls, connecteurs, reservations, tenants, users
+from app import calls, reservations, tenants, users
 from app.main import app
 
 JOUR = "2030-03-13"

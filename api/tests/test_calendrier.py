@@ -2,9 +2,7 @@
 interfaces.
 
 Ce qui compte : les compteurs ne comptent que ce qui viendra (une annulée gonflerait la
-journée), un jour fermé se voit, une réservation resOS apparaît avec son statut (« à
-valider »), un resOS injoignable est SIGNALÉ au lieu de montrer une journée vide, et un
-restaurateur ne voit que son carnet."""
+journée), un jour fermé se voit, et un restaurateur ne voit que son carnet."""
 import base64
 import json
 from datetime import date
@@ -12,7 +10,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
-from app import connecteurs, disponibilite, reservations, tenants, users
+from app import disponibilite, reservations, tenants, users
 from app.admin import calendrier
 from app.main import app
 

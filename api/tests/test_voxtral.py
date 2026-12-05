@@ -28,7 +28,7 @@ MARIE = "voxtral/fr_marie_happy"
 @pytest.fixture(autouse=True, scope="module")
 def _base():
     """Importer l'application initialise la base : sans lui, ce fichier lancé seul
-    trouverait une base sans tables (mêmes précautions que test_carnet_resos.py)."""
+    trouverait une base sans tables (même précaution que test_calendrier.py)."""
     from app.main import app  # noqa: F401
 
 
