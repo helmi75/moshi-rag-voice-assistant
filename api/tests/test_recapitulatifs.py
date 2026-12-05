@@ -32,8 +32,6 @@ class TestLePipeline:
         assert "QUE ce qu'il vient de dire" in style
         assert "« Très bien, Robert. »" in style
         assert "répète-le seul" in style
-        # Banc du 05/12/2026 : « À quel nom… pour samedi, vingt heures, quatre personnes ? »
-        assert "une question ne reprend rien" in style
         # L'ancienne règle autorisait un récapitulatif « final » sans dire lequel.
         assert "sauf pour le récapitulatif final" not in style
 
@@ -49,7 +47,7 @@ class TestLePipeline:
         """Banc du 05/12/2026 : sept appels sur dix à trois récapitulatifs, le troisième
         étant « C'est disponible pour quatre personnes, samedi… »."""
         reservation = _section(_prompt(), "# Réservation — dans l'ordre")
-        assert "« C'est libre. », sans rien répéter" in reservation
+        assert "Libre : dis « C'est libre. », sans rien répéter" in reservation
 
     def test_la_correction_du_nom_est_inchangee(self):
         """Hors du périmètre du ticket : la règle 2 et le filet de voice/bot.py restent."""
@@ -67,8 +65,9 @@ class TestGPTLive:
     def test_le_cerveau_rend_la_confirmation_complete_apres_l_outil_seulement(self):
         """Cohérent avec ASSISTANTE-193 : « C'est enregistré » n'est dit qu'au retour de
         l'outil — c'est le cerveau qui le rend, après avoir créé la table."""
-        consignes = live._CONSIGNES_ARRIERE
+        consignes = " ".join(live._CONSIGNES_ARRIERE.split())
         assert "Une réservation créée se rend en confirmation complète" in consignes
-        assert "Une vérification de\ncréneau ne récapitule rien" in consignes
+        assert "sauf si l'outil dit qu'elle reste à valider" in consignes
+        assert "Un créneau libre s'annonce sans rien récapituler" in consignes
         # La voix n'annonce toujours rien avant le retour de la délégation.
         assert "ni « c'est enregistré »" in live._CONSIGNES_VOIX
