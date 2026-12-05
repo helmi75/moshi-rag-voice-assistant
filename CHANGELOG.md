@@ -7,6 +7,17 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Documentation d'API fermée par défaut (05/12/2026)
+
+### Sécurité
+- Swagger (`/docs`), ReDoc (`/redoc`) et le schéma `/openapi.json` ne sont plus servis par
+  défaut : un audit de sécurité de la préproduction (05/12/2026) a montré qu'ils exposaient
+  sans authentification la carte complète de l'API — 80 routes, dont la structure
+  multi-établissement (`/admin/tenants/{tenant_id}/…`) et les webhooks Twilio. Les routes
+  restaient protégées, mais ce plan fait gagner du temps à qui prépare une attaque. Comme
+  `/metrics` et `/supervision` : pas de réglage = pas de route. Les rouvrir (dev local,
+  préproduction) demande `EXPOSER_DOCS_API=1` (`docker-compose.yml`, `env.example`).
+
 ## Non publiée — GPT-Live passe en 1.1 (03/12/2026, ASSISTANTE-195)
 
 ### Modifié
