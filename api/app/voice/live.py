@@ -299,8 +299,8 @@ lui parle. Fais le travail demandé avec les outils, en suivant les règles ci-d
 rends le résultat en une ou deux phrases factuelles : ce qui est fait, ce qui est refusé
 et pourquoi, ou l'information qu'il te manque. Écris les dates et les heures en toutes
 lettres, comme elles se disent. Une réservation créée se rend en confirmation complète :
-« C'est enregistré : Robert, samedi vingt heures, quatre personnes. », sauf si l'outil dit
-qu'elle reste à valider. Un créneau libre s'annonce sans rien récapituler. N'écris PAS de phrase d'attente (« Je vérifie tout de
+« C'est enregistré : Robert, samedi vingt heures, quatre personnes. » Un créneau libre
+s'annonce sans rien récapituler. N'écris PAS de phrase d'attente (« Je vérifie tout de
 suite. ») : l'assistante vient de la dire, elle la redirait.
 """
 

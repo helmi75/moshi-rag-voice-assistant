@@ -96,8 +96,7 @@
     </label>
     <small class="muted">Après une table confirmée, le client qui appelle d'un portable
       français reçoit un SMS avec la date, l'heure et le nombre de couverts. Facturé
-      {{ sms.prix | nombre }} € HT le SMS, en plus des minutes, quelle que soit la formule.
-      Jamais pour une demande que le restaurant doit encore valider.</small>
+      {{ sms.prix | nombre }} € HT le SMS, en plus des minutes, quelle que soit la formule.</small>
     <label>Plafond mensuel de SMS <small class="muted">(facultatif)</small>
       <input name="sms_plafond" type="number" min="1" step="1" inputmode="numeric"
              placeholder="vide = aucun plafond" value="{{ sms.plafond if sms.plafond else '' }}">
