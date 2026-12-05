@@ -216,6 +216,30 @@ class TestLeServeurDecide:
         assert rendu["status"] == "not_recorded"
         assert "n'est pas enregistré" in rendu["consigne"]
 
+    def test_le_sms_ne_propose_pas_l_outil(self):
+        noms = [o["function"]["name"] for o in llm.outils_sms()]
+        assert "stop_recording" not in noms and "take_message" in noms
+
+    def test_une_interruption_n_empeche_pas_l_arret(self):
+        """Pipecat annule l'outil quand le client coupe la parole : l'arrêt va au bout."""
+        async def scenario():
+            enr = enregistrement.Enregistreur(tenant_id=1, call_id=514)
+            assert await enr.demarrer()
+
+            async def vidage_lent():
+                await asyncio.sleep(0.05)
+
+            enr.avant_refus(vidage_lent)
+            outil = asyncio.create_task(llm.run_tool(_Tenant(), "stop_recording", {}, None, 514))
+            await asyncio.sleep(0.01)
+            outil.cancel()
+            await asyncio.sleep(0.1)
+            etat = enr.etat()
+            await enr.fermer()
+            return etat
+
+        assert asyncio.run(scenario()).get("refus_appelant") == "00:00"
+
     def test_le_prompt_dit_quand_appeler_l_outil_et_quoi_proposer_s_il_insiste(self):
         texte = llm.REGLE_ENREGISTREMENT
         assert "stop_recording" in texte
@@ -267,6 +291,41 @@ class TestGPTLive:
 
         assert "stop_recording" in live._FAIT
         assert "n'est plus enregistrée" in live._FAIT["stop_recording"]
+
+    def test_le_cerveau_muet_apres_le_refus_fait_dire_que_l_audio_est_arrete(self):
+        """Le cerveau a appelé l'outil mais n'a pas rendu sa phrase : le client entend que la
+        suite n'est plus enregistrée, pas « le travail n'a pas pu être fait »."""
+        envoyes = []
+
+        class _Session:
+            async def send(self, message):
+                envoyes.append(json.loads(message))
+
+        async def scenario():
+            appel = self._appel()
+            appel.session = _Session()
+            enr = enregistrement.Enregistreur(tenant_id=1, call_id=521)
+            assert await enr.demarrer()
+            appel.brancher_l_enregistreur(enr)
+
+            async def cerveau_muet(durees=None):
+                await appel._executer("stop_recording", {})
+                return ""
+
+            appel._raisonner = cerveau_muet
+            await appel._travail_delegue("d1")
+            await enr.fermer()
+
+        asyncio.run(scenario())
+        dit = envoyes[-1]["content"]
+        assert "la suite de l'appel n'est plus enregistrée" in dit
+        assert "n'a pas pu être fait" not in dit
+
+    def test_un_refus_sans_arret_ne_fait_rien_dire(self):
+        appel = self._appel()
+        appel.outils_appeles.append({"nom": "stop_recording", "arguments": {},
+                                     "resultat": json.dumps({"status": "not_recorded"})})
+        assert appel._refus_appliques(0) == []
 
     def test_les_consignes_de_la_voix_le_deleguent(self):
         from app.voice import live

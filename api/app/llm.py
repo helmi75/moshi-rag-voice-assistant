@@ -9,6 +9,7 @@ La base de connaissances du tenant est injectée dans le prompt système : pour 
 commerce (menu, horaires, adresse), elle tient largement dans le prompt — un RAG
 vectoriel n'apporterait rien à cette échelle (voir ARCHITECTURE.md).
 """
+import asyncio
 import json
 import os
 import re
@@ -238,6 +239,12 @@ def _openai_tools() -> list[dict]:
         }
         for tool in TOOLS
     ]
+
+
+def outils_sms() -> list[dict]:
+    """Les outils du canal SMS : un SMS n'est pas enregistré, l'outil du refus
+    (ASSISTANTE-202) n'y a pas de sens."""
+    return [o for o in _openai_tools() if o["function"]["name"] != "stop_recording"]
 
 
 def get_client() -> AsyncOpenAI:
@@ -738,7 +745,9 @@ async def _refuser_l_enregistrement(call_id: Optional[int]) -> str:
     from .voice import enregistrement
 
     try:
-        arret = await enregistrement.refuser(call_id)
+        # À l'abri d'une annulation : Pipecat annule un outil quand le client coupe la
+        # parole. Le tampon de Pipecat serait déjà arrêté et le refus jamais noté.
+        arret = await asyncio.shield(enregistrement.refuser(call_id))
     except Exception as exc:
         logger.warning(f"enregistrement : refus de l'appelant non appliqué ({exc})")
         return _refus(
@@ -1064,8 +1073,7 @@ async def respond(tenant: Tenant, history: list, user_text: str,
         response = await client.chat.completions.create(
             model=MODEL,
             max_tokens=1024,
-            # Un SMS n'est pas enregistré : l'outil du refus (ASSISTANTE-202) n'y a pas de sens.
-            tools=[o for o in _openai_tools() if o["function"]["name"] != "stop_recording"],
+            tools=outils_sms(),
             messages=api_messages,
         )
         msg = response.choices[0].message

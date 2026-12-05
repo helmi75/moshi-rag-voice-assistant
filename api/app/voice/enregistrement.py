@@ -25,6 +25,7 @@ import asyncio
 import inspect
 import os
 import time
+import weakref
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -49,7 +50,9 @@ REFUS = "refus_appelant"
 # Les enregistreurs des appels en cours, par identifiant d'appel : c'est par là que l'outil
 # du refus retrouve celui de SON appel. En mémoire du processus, comme tout l'état vivant
 # (un seul worker uvicorn). L'identifiant vient de notre base, jamais du modèle.
-_EN_COURS: dict = {}
+# Références faibles : un appel qui lève avant le `finally` qui ferme son enregistreur ne
+# le laisse pas vivre ici jusqu'au redémarrage.
+_EN_COURS: "weakref.WeakValueDictionary" = weakref.WeakValueDictionary()
 
 
 def _entier(nom: str, defaut: int) -> int:
