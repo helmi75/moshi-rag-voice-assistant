@@ -426,6 +426,13 @@ class TestLeClientRaccrochePendantQuElleParle:
 
 
 class TestLaSession:
+    def test_la_voix_laisse_le_client_repondre(self, tenant):
+        # 22/12/2026 : sans cette consigne, gpt-live-1.2 reposait la question deux ou trois
+        # fois à un client qui réfléchit (« Vous m'entendez toujours ? ») ; la 1.1, jamais.
+        consignes = live.configuration(tenant, "PROMPT")["instructions"]
+        assert "Après une question, tais-toi" in consignes
+        assert "Relance une seule fois" in consignes
+
     def test_le_format_du_telephone_la_voix_et_les_outils_delegues(self, tenant, monkeypatch, cerveau_openai):
         monkeypatch.setenv("GPT_LIVE_VOIX", "cedar")
         config = live.configuration(tenant, "PROMPT")
