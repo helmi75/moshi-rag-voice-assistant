@@ -50,8 +50,11 @@ from . import ulaw
 URL = "wss://api.openai.com/v1/live/sessions"
 # gpt-live-1 est déprécié et s'arrête le 01/06/2027 ; OpenAI renvoie vers gpt-live-1.1, même
 # route, même prix à la minute (0,05 $), transcription plus juste et accent plus stable d'une
-# langue à l'autre (fiche du modèle, relevée le 03/12/2026, ASSISTANTE-195).
-MODELE = "gpt-live-1.1"
+# langue à l'autre (fiche du modèle, relevée le 03/12/2026, ASSISTANTE-195). Depuis le
+# 22/12/2026, gpt-live-1.2 : même route, même prix ; « brise » y est acceptée. Choisie par
+# Helmi à l'écoute (ASSISTANTE-205). Elle comble les silences bien plus que la 1.1 : d'où le
+# paragraphe « Après une question, tais-toi » de `_CONSIGNES_VOIX`.
+MODELE = "gpt-live-1.2"
 FOURNISSEUR = "gpt-live"
 
 # Silence qui sépare deux tours d'un même locuteur : les fragments de transcription
@@ -275,6 +278,10 @@ _CONSIGNES_VOIX = """
 Quand on te donne l'accueil à dire, dis-le MOT POUR MOT, puis écoute.
 Tu parles un français de France, standard et naturel, comme une Parisienne dont c'est la
 langue maternelle : aucun accent étranger, aucune intonation anglophone. Débit posé.
+Après une question, tais-toi et laisse au client le temps de répondre : il réfléchit ou
+cherche son agenda. Tant qu'il se tait, ne repose pas la question et ne dis pas « je vous
+écoute » : relance une seule fois par question, et seulement après un long silence d'une
+dizaine de secondes. S'il te fait répéter, ou si tu n'as pas compris, redis-la autrement.
 Tu n'as AUCUN outil toi-même. Chaque fois que les consignes ci-dessus disent d'appeler
 un outil — vérifier un créneau, enregistrer, retrouver, modifier ou annuler une
 réservation, prendre un message — DÉLÈGUE ce travail, et dis une phrase courte pendant
