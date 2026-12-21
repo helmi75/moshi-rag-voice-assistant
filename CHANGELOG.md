@@ -15,7 +15,7 @@
   voix « brise ». Choix de Helmi après une écoute à l'aveugle de 11 voix françaises. Le
   journal de chaque appel porte le nouveau nom de modèle. Les scripts d'essai suivent.
 - Marie laisse le client répondre : la 1.2 reposait sa question deux ou trois fois pendant un
-  silence. Une consigne la limite à une seule relance, après une dizaine de secondes.
+  silence. Une consigne lui demande de ne relancer qu'une fois par question.
 
 ## Non publiée — Documentation d'API fermée par défaut (05/12/2026)
 
