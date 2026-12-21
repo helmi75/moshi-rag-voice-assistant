@@ -50,8 +50,10 @@ from . import ulaw
 URL = "wss://api.openai.com/v1/live/sessions"
 # gpt-live-1 est déprécié et s'arrête le 01/06/2027 ; OpenAI renvoie vers gpt-live-1.1, même
 # route, même prix à la minute (0,05 $), transcription plus juste et accent plus stable d'une
-# langue à l'autre (fiche du modèle, relevée le 03/12/2026, ASSISTANTE-195).
-MODELE = "gpt-live-1.1"
+# langue à l'autre (fiche du modèle, relevée le 03/12/2026, ASSISTANTE-195). Depuis le
+# 22/12/2026, gpt-live-1.2 : même route, même prix, mêmes voix ; choisie par Helmi à
+# l'écoute (ASSISTANTE-205).
+MODELE = "gpt-live-1.2"
 FOURNISSEUR = "gpt-live"
 
 # Silence qui sépare deux tours d'un même locuteur : les fragments de transcription
