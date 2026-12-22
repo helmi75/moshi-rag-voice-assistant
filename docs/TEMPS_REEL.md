@@ -451,7 +451,8 @@ conversation réelle, la tenue du français et le coût mesuré restent à const
 
 - OpenAI : [tarifs](https://developers.openai.com/api/docs/pricing),
   [GPT-Live-1](https://developers.openai.com/api/docs/models/gpt-live-1),
-  [GPT-Live-1.1](https://developers.openai.com/api/docs/models/gpt-live-1.1) (modèle en service depuis ASSISTANTE-195, fiche relevée le 03/12/2026),
+  [GPT-Live-1.1](https://developers.openai.com/api/docs/models/gpt-live-1.1) (fiche relevée le 03/12/2026, ASSISTANTE-195),
+  [GPT-Live-1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2) (modèle en service depuis ASSISTANTE-205, fiche relevée le 21/12/2026),
   [coûts du temps réel](https://developers.openai.com/api/docs/guides/realtime-costs)
 - Google : [tarifs Gemini](https://ai.google.dev/gemini-api/docs/pricing),
   [Live API](https://ai.google.dev/gemini-api/docs/live),
