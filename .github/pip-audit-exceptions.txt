@@ -7,5 +7,11 @@
 # Ajouter un avis : vérifier qu'il ne touche pas ce que l'application fait du paquet,
 # l'écrire dans le bloc, et le dire dans le commit (docs/DEPLOY.md, « Dépendances figées »).
 #
-# Aucune exception depuis le 27/10/2026 (ASSISTANTE-179) : Pipecat 1.14 accepte Pillow 13 et ne
-# dépend plus de nltk. Les trois blocs précédents sont dans l'historique git de ce fichier.
+# Du 27/10/2026 (ASSISTANTE-179) au 22/12/2026 : aucune exception. Les blocs d'avant sont dans
+# l'historique git de ce fichier.
+
+# pillow==13.0.0 : aucune version corrigée au 22/12/2026 (13.0.0 est la dernière). L'avis fait
+# planter une division ou un modulo d'ImageMath par -1, sur une image TIFF fabriquée ; ni
+# l'application ni aucun paquet de l'image n'appelle ImageMath (cherché dans tout site-packages
+# le 22/12/2026), et aucune route ne reçoit d'image. Accepté par Helmi le 22/12/2026.
+CVE-2026-137940
