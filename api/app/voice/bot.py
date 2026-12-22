@@ -46,6 +46,26 @@ def texte_de_la_conversation(context) -> Optional[str]:
         return None
 
 
+def echanges_de_la_conversation(context) -> Optional[list[dict]]:
+    """Les mêmes propos tour par tour, pour `accord.donne` (ASSISTANTE-206) : qui a parlé
+    après quoi. Les résultats d'outils y restent, sous le rôle `tool` : c'est là que se lit
+    un refus déjà opposé. Illisible : None, et la vérification saute."""
+    try:
+        tours = []
+        for message in context.get_messages():
+            if not isinstance(message, dict) or message.get("role") not in ("user", "assistant", "tool"):
+                continue
+            contenu = message.get("content")
+            if isinstance(contenu, list):
+                contenu = " ".join(p.get("text", "") for p in contenu
+                                   if isinstance(p, dict) and p.get("type") == "text")
+            if isinstance(contenu, str) and contenu:
+                tours.append({"role": message["role"], "content": contenu})
+        return tours
+    except Exception:
+        return None
+
+
 def brancher_le_refus(enregistreur, audiobuffer) -> None:
     """Au refus de l'appelant (ASSISTANTE-202), le tampon de Pipecat (jusqu'à dix secondes)
     est vidé dans les fichiers, puis il cesse d'enregistrer. Sans ce vidage, la phrase même
@@ -76,7 +96,8 @@ def make_tool_handler(
         try:
             result = await llm.run_tool(tenant, params.function_name, args,
                                         caller_number, call_id,
-                                        texte_de_la_conversation(getattr(params, "context", None)))
+                                        texte_de_la_conversation(getattr(params, "context", None)),
+                                        echanges_de_la_conversation(getattr(params, "context", None)))
         except Exception as exc:
             result = f"Erreur outil {params.function_name}: {exc}"
         if created_reservations is not None and params.function_name == "create_reservation":

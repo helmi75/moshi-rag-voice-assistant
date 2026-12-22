@@ -941,6 +941,15 @@ GARDE_FOUS = [
         panne="une clé Deepgram refusée laisse l'appelant parler dans le vide, sans renvoi au restaurant",
     ),
     GardeFou(
+        nom="Réservation : aucune table sans réponse du client à un récapitulatif",
+        fichier="api/app/llm.py",
+        avant="    if not accord.donne(echanges, tool_input):",
+        apres="    if False:  # mutation",
+        tests=["test_accord_du_client.py"],
+        k="refuse_et_n_ecrit_rien or gpt_live_transmet",
+        panne="appel 305 : la table est créée avant le récapitulatif, le client annule, et on lui dit que rien n'est réservé",
+    ),
+    GardeFou(
         nom="Réservation : un couvert ou une heure jamais dits sont refusés",
         fichier="api/app/llm.py",
         avant="    non_dit = _non_dit(tool_input, conversation)\n    if non_dit:",

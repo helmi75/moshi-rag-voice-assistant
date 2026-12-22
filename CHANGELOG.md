@@ -7,6 +7,21 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Aucune table sans l'accord du client, moins de relances (22/12/2026, ASSISTANTE-206)
+
+### Corrigé
+- Le serveur refuse `create_reservation` tant qu'un récapitulatif (cette heure, ce nombre de
+  personnes) n'a pas été dit puis suivi d'une réponse du client (`accord.py`). Appel 305 :
+  table créée et SMS parti avant le récapitulatif, client qui annule, et l'assistante qui
+  répond « aucune table n'a été réservée ». Après un refus et un nouvel échange, on n'insiste
+  pas : un récapitulatif mal reconnu ne fait pas tourner le client en rond. Les deux moteurs
+  sont couverts ; le SMS ne l'est pas. Un garde-fou de mutation.
+
+### Modifié
+- « Autre chose ? » une seule fois, après une réservation ou un message, jamais après un
+  renseignement (2,5 fois par appel relevées en GPT-Live 1.2, sur quatre appels).
+- GPT-Live : silence pendant une hésitation, un nom qui se cherche, ou quand l'entourage parle.
+
 ## Non publiée — GPT-Live passe en 1.2 (22/12/2026, ASSISTANTE-205)
 
 ### Modifié
