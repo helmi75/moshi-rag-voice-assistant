@@ -85,8 +85,6 @@ def make_tool_handler(
 
                 rid = json.loads(result).get("reservation_id")
                 if rid:
-                    # Entier : notre carnet. Texte : l'identifiant d'un carnet externe
-                    # (resOS), qui n'a pas de ligne chez nous.
                     created_reservations.append(rid)
             except (ValueError, TypeError, AttributeError):
                 pass  # résultat d'erreur ou format inattendu : pas de lien de résa
@@ -652,11 +650,8 @@ async def run_bot(
     # Le nom du dernier passage, cherché une fois au décroché (une requête indexée, hors
     # boucle) : l'assistante le PROPOSE au lieu de le redemander. Best-effort : sans lui,
     # l'appel se déroule comme avant.
-    # Carnet resOS : ses horaires, en copie mémoire (jamais d'attente réseau ici). Le
-    # prompt et les outils voient ainsi les mêmes horaires que le restaurant (SCRUM-86).
     from .. import connecteurs
 
-    tenant = connecteurs.avec_horaires_du_carnet(tenant)
     nom_connu = None
     if caller_number:
         try:

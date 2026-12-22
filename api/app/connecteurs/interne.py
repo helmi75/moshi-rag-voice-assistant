@@ -30,7 +30,7 @@ class ConnecteurInterne:
             reservations.create_reservation,
             tenant_id=self.tenant.id, customer_name=nom, date=date, time=heure,
             party_size=couverts, customer_phone=telephone, notes=notes)
-        return {**ligne, "a_valider": False}
+        return ligne
 
     async def retrouver(self, telephone, a_partir_de=None) -> list[dict]:
         return await db.hors_boucle(reservations.find_by_phone, self.tenant.id, telephone,

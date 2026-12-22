@@ -223,20 +223,6 @@ class TestLaCreationPlanifieLeSms:
         resultat = _creer(tenants.get_by_id(resto.id))
         assert resultat["sms_confirmation"] is False and planifies == []
 
-    def test_une_demande_a_valider_ne_promet_rien(self, resto, planifies):
-        class Carnet:
-            async def retrouver(self, *a, **k):
-                return []
-
-            async def creer(self, **k):
-                return {"id": "r1", "customer_name": "Martin", "date": k["date"],
-                        "time": k["heure"], "party_size": 2, "a_valider": True}
-
-        with patch.object(llm.connecteurs, "pour", return_value=Carnet()):
-            resultat = _creer(resto)
-        assert resultat["status"] == "pending_restaurant_approval"
-        assert "sms_confirmation" not in resultat and planifies == []
-
     def test_une_reponse_twilio_lente_ne_retarde_pas_l_outil(self, resto):
         async def lent(*args, **kwargs):
             await asyncio.sleep(5)

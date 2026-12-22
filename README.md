@@ -37,7 +37,7 @@ Détail des choix : [ARCHITECTURE.md](ARCHITECTURE.md).
 |---|---|
 | Réservation, modification, annulation au téléphone (par le numéro qui appelle) | `app/llm.py`, `app/reservations.py` |
 | Horaires d'ouverture appliqués par le serveur, fermetures exceptionnelles | `app/disponibilite.py`, admin « Ce que l'IA sait » |
-| Carnet de réservations : le nôtre, ou celui de resOS (lu et écrit par son API) | `app/connecteurs/`, [docs/RESOS.md](docs/RESOS.md) |
+| Carnet de réservations : le nôtre, derrière une interface prête pour un carnet externe | `app/connecteurs/` |
 | En cas de panne : renvoi vers le numéro de secours du restaurant, sinon message vocal | `app/renvoi.py`, `app/repondeur.py`, `app/voice/vigie.py` |
 | Site vitrine à la racine, et « Rappelez-moi » : l'assistante appelle le numéro laissé | `app/site/`, `app/rappel.py` |
 | Nom du dernier passage proposé au lieu d'être redemandé | `reservations.dernier_nom` |
@@ -45,7 +45,7 @@ Détail des choix : [ARCHITECTURE.md](ARCHITECTURE.md).
 | E-mail au restaurateur à chaque réservation, modification, annulation, message | `app/notifications.py` (SMTP) |
 | Admin : parc, salle de contrôle, journal des appels (transcription, écoute), calendrier des réservations, voix, fiche, comptes ; thème clair ou sombre ; tout à l'heure de Paris | `app/admin/` — `/admin` |
 | Coût de chaque appel chiffré poste par poste à sa clôture | `app/calls.py`, admin « Santé & coûts » |
-| Supervision : 21 contrôles, tournée quotidienne à 8 h, sonde `/supervision`, alerte GitHub Actions | `app/supervision.py` |
+| Supervision : 20 contrôles, tournée quotidienne à 8 h, sonde `/supervision`, alerte GitHub Actions | `app/supervision.py` |
 | RGPD : purges automatiques, droit à l'effacement | `app/rgpd.py`, [docs/RGPD.md](docs/RGPD.md) |
 | Formules et plafond mensuel (compte, prévient, ne coupe jamais la ligne) | `app/plans.py`, `app/quotas.py` |
 
@@ -98,7 +98,7 @@ api/
     voice/               pipeline Pipecat, voix Mistral, accueil,
                          langue, journal de bord, vigie des pannes
     admin/               plateforme admin (Jinja2 + htmx, rendue côté serveur)
-    connecteurs/         carnet de réservations : interne, resOS, faux resOS de test
+    connecteurs/         carnet de réservations (le nôtre)
     tenants.py reservations.py messages.py calls.py users.py   données (SQLite)
     renvoi.py repondeur.py                                     assistante en panne
     site/                page d'accueil publique (prix lus dans plans.py)
@@ -110,7 +110,7 @@ api/
   tests/
 scripts/                       déploiement, sauvegarde, bancs d'essai, contrôle de mutation
 caddy/Caddyfile                TLS, en-têtes de sécurité (CSP)
-docs/                          déploiement, recette, supervision, RGPD, tarifs, resOS, voix
+docs/                          déploiement, recette, supervision, RGPD, tarifs, voix
 ```
 
 ## Variables essentielles
@@ -137,7 +137,6 @@ dans `.env` n'atteint le conteneur que si `docker-compose.yml` la liste.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | les choix techniques, et pourquoi |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | mettre en production, sauvegarder, restaurer |
 | [docs/VOXTRAL.md](docs/VOXTRAL.md) | les voix de Mistral |
-| [docs/RESOS.md](docs/RESOS.md) | le carnet resOS : ce qui est fait, hypothèses et limites |
 | [docs/TWILIO_SETUP.md](docs/TWILIO_SETUP.md) | brancher un numéro ; le renvoi en cas de panne |
 | [docs/SUPERVISION.md](docs/SUPERVISION.md) | les contrôles et l'alerte |
 | [docs/RECETTE.md](docs/RECETTE.md) | ce qu'on vérifie sur un vrai appel |

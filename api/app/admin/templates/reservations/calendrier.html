@@ -19,16 +19,10 @@
   <p class="cal-total">
     <b>{{ resume.reservations }}</b> réservation{{ "s" if resume.reservations > 1 }} ·
     <b>{{ resume.couverts }}</b> couvert{{ "s" if resume.couverts > 1 }}
-    {% if resume.a_valider %}<span class="chip chip-warn">{{ resume.a_valider }} à valider</span>{% endif %}
     {% if resume.annulees %}<span class="muted">· {{ resume.annulees }} annulée{{ "s" if resume.annulees > 1 }}</span>{% endif %}
   </p>
 </div>
 
-{% for e in echecs %}
-<div class="callout" style="background: var(--app-bad-soft)" role="alert">
-  <b style="color: var(--app-bad)">Carnet incomplet</b> {{ e }}
-</div>
-{% endfor %}
 
 {% if vue == "mois" %}
 <div class="cal-mois" role="table" aria-label="{{ titre }}">
@@ -46,7 +40,6 @@
       {% if j.resume.reservations %}
       <span class="cal-compte"><b>{{ j.resume.reservations }}</b><span class="cal-long"> résa ·
         {{ j.resume.couverts }} couv.</span></span>
-      {% if j.resume.a_valider %}<span class="cal-avalider">{{ j.resume.a_valider }} à valider</span>{% endif %}
       {% endif %}
     </a>
     {% endfor %}
@@ -107,8 +100,4 @@
 {% endfor %}
 {% endif %}
 
-{% if lu_dans_resos %}
-<p class="card-sub" style="margin-top: 1rem">Les réservations resOS se valident, se modifient
-  et s'annulent dans resOS : c'est lui qui fait foi.</p>
-{% endif %}
 {% endblock %}

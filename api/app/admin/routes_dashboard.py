@@ -11,7 +11,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import (calls, connecteurs, db, disponibilite, horloge, plans, quotas, reservations,
+from .. import (calls, db, disponibilite, horloge, plans, quotas, reservations,
                 supervision, tenants)
 from ..users import User
 from ..voice import greeting as greeting_mod
@@ -97,9 +97,7 @@ def _venue_rows(days: int = _WINDOW_DAYS) -> list[dict]:
             "gaps": [s for s in sections if not s["filled"]],
             "horaires_ok": disponibilite.est_configure(
                 disponibilite.charger(tenant.opening_hours)),
-            # Pas pour un établissement resOS : ses horaires viennent du carnet, et la
-            # page « Horaires » refuserait de corriger la colonne locale (409).
-            "toujours_ferme": not connecteurs.est_resos(tenant) and disponibilite.toujours_ferme(
+            "toujours_ferme": disponibilite.toujours_ferme(
                 disponibilite.charger(tenant.opening_hours)),
             "quota": conso[tenant.id],
         })

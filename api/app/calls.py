@@ -242,7 +242,7 @@ def finish_call(
     """Clôt l'appel : durée depuis started_at, statut, transcript JSON, coût estimé.
 
     `reservation_id` : entier = une ligne de notre table `reservations` ; texte =
-    l'identifiant d'un carnet externe (resOS), rangé dans `reservation_externe` — la clé
+    l'identifiant d'un carnet externe (resOS jusqu'au 05/12/2026), rangé dans `reservation_externe` — la clé
     étrangère refuserait un identifiant qui n'existe pas chez nous.
 
     `turn_latencies` = les blancs ressentis tour par tour, en millisecondes (cf.
@@ -434,8 +434,8 @@ def secours_recents(heures: int = 24) -> list[dict]:
 # Issues filtrables depuis l'admin. Elles décrivent l'état RÉEL des colonnes ; il n'y
 # a pas de catégorie « à rappeler », rien ne la matérialise en base.
 # Une réservation prise pendant l'appel : dans notre carnet (reservation_id, clé
-# étrangère) ou dans un carnet externe comme resOS (reservation_externe, son identifiant
-# à lui — il n'a pas de ligne chez nous). Une seule définition, pour que le filtre de
+# étrangère) ou, pour d'anciens appels, dans le carnet resOS retiré le 05/12/2026
+# (reservation_externe, son identifiant à lui — il n'a pas de ligne chez nous). Une seule définition, pour que le filtre de
 # l'admin et les statistiques comptent la même chose.
 A_RESERVE = "(reservation_id IS NOT NULL OR reservation_externe IS NOT NULL)"
 
@@ -857,16 +857,14 @@ def appels_avec_enregistrement(avant_jours: int) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def appel_d_une_reservation(tenant_id: int, reservation_id, *, externe: bool) -> Optional[dict]:
-    """L'appel pendant lequel l'assistante a pris cette réservation (ASSISTANTE-116) :
-    notre carnet la désigne par sa clé (`reservation_id`), resOS par son identifiant
-    (`reservation_externe`). None pour une réservation saisie à la main."""
-    colonne = "reservation_externe" if externe else "reservation_id"
+def appel_d_une_reservation(tenant_id: int, reservation_id: int) -> Optional[dict]:
+    """L'appel pendant lequel l'assistante a pris cette réservation (ASSISTANTE-116).
+    None pour une réservation saisie à la main."""
     with db.get_conn() as conn:
         row = conn.execute(
-            f"SELECT * FROM calls WHERE tenant_id = ? AND {colonne} = ? "  # noqa: S608 — fragments du code, valeurs liées par ?
+            "SELECT * FROM calls WHERE tenant_id = ? AND reservation_id = ? "
             "ORDER BY started_at DESC LIMIT 1",
-            (tenant_id, str(reservation_id) if externe else reservation_id),
+            (tenant_id, reservation_id),
         ).fetchone()
     return dict(row) if row else None
 

@@ -306,8 +306,8 @@ lui parle. Fais le travail demandé avec les outils, en suivant les règles ci-d
 rends le résultat en une ou deux phrases factuelles : ce qui est fait, ce qui est refusé
 et pourquoi, ou l'information qu'il te manque. Écris les dates et les heures en toutes
 lettres, comme elles se disent. Une réservation créée se rend en confirmation complète :
-« C'est enregistré : Robert, samedi vingt heures, quatre personnes. », sauf si l'outil dit
-qu'elle reste à valider. Un créneau libre s'annonce sans rien récapituler. N'écris PAS de phrase d'attente (« Je vérifie tout de
+« C'est enregistré : Robert, samedi vingt heures, quatre personnes. » Un créneau libre
+s'annonce sans rien récapituler. N'écris PAS de phrase d'attente (« Je vérifie tout de
 suite. ») : l'assistante vient de la dire, elle la redirait.
 """
 
@@ -372,11 +372,10 @@ def accueil(tenant: Tenant) -> str:
 
 async def preparer(tenant: Tenant, caller_number: Optional[str],
                    demonstration: bool = False) -> tuple[Tenant, str]:
-    """L'établissement tel que l'appel le voit (horaires du carnet) et son prompt système,
-    comme le fait `bot.run_bot` : même fiche, mêmes règles, même nom du dernier passage."""
+    """L'établissement tel que l'appel le voit et son prompt système, comme le fait
+    `bot.run_bot` : même fiche, mêmes règles, même nom du dernier passage."""
     from .. import connecteurs
 
-    tenant = connecteurs.avec_horaires_du_carnet(tenant)
     nom_connu = None
     if caller_number:
         try:

@@ -11,18 +11,11 @@ import json
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 
-from .. import connecteurs, db, disponibilite, tenants
+from .. import db, disponibilite, tenants
 from ..users import User
 from . import deps
 
 router = APIRouter()
-
-
-async def _horaires_resos(tenant) -> str | None:
-    """Pour un carnet resOS, les horaires sont ceux de resOS (SCRUM-86) : on les montre,
-    on ne les saisit pas. Un champ modifiable qui n'a aucun effet est pire qu'un champ
-    absent."""
-    return connecteurs.horaires_en_cache(tenant) or await connecteurs.rafraichir_horaires(tenant)
 
 
 def _grille_saisie(form) -> list[dict]:
@@ -49,10 +42,6 @@ async def horaires_update(request: Request, tenant_id: int,
     from .routes_connaissances import rendre_page
 
     tenant = await db.hors_boucle(deps.resolve_tenant, tenant_id, user)
-    if connecteurs.est_resos(tenant):
-        return await rendre_page(request, tenant, status_code=409, erreurs=[
-            "Ces horaires viennent de resOS : ils se changent dans resOS, rien n'a été "
-            "enregistré ici."])
     form = await request.form()
     horaires, erreurs = disponibilite.depuis_formulaire(form)
     if erreurs:

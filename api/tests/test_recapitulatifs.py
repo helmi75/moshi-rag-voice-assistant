@@ -67,7 +67,6 @@ class TestGPTLive:
         l'outil — c'est le cerveau qui le rend, après avoir créé la table."""
         consignes = " ".join(live._CONSIGNES_ARRIERE.split())
         assert "Une réservation créée se rend en confirmation complète" in consignes
-        assert "sauf si l'outil dit qu'elle reste à valider" in consignes
         assert "Un créneau libre s'annonce sans rien récapituler" in consignes
         # La voix n'annonce toujours rien avant le retour de la délégation.
         assert "ni « c'est enregistré »" in live._CONSIGNES_VOIX

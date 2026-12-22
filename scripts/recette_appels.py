@@ -28,7 +28,7 @@ HOTE = os.getenv("DEPLOY_HOST", "root@187.77.172.87")
 CLE = os.path.expanduser(os.getenv("DEPLOY_KEY", "~/.ssh/moshi-vps-deploy"))
 CHEMIN = os.getenv("DEPLOY_PATH", "/opt/moshi-rag-voice-assistant")
 # Ce que l'étage 1 a le droit de recevoir de l'environnement de production : de quoi parler
-# aux fournisseurs, rien de Twilio, rien de la messagerie, rien de resOS, rien de l'admin.
+# aux fournisseurs, rien de Twilio, rien de la messagerie, rien de l'admin.
 PERMISES = ("OPENAI_API_KEY", "OPENROUTER_", "MISTRAL_", "DEEPGRAM_", "LLM_", "GPT_LIVE_", "COST_",
             "VOXTRAL_", "USER_TURN_", "INTERRUPTION", "RECETTE_VOIX_", "RECETTE_PLAFOND_")
 

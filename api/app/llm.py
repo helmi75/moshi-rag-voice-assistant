@@ -395,8 +395,7 @@ quinze août, c'est bien ça ? ».
 4. Récapitule TOUT sous forme de QUESTION — « Je récapitule : …, c'est bien
    ça ? » —, jamais « je vous confirme » : rien n'est encore réservé.
 5. Le client confirme : tu DOIS appeler create_reservation. Cet appel, et lui seul,
-   enregistre la table. APRÈS son retour seulement, confirme tout (sauf demande à
-   valider) : « C'est enregistré :
+   enregistre la table. APRÈS son retour seulement, confirme tout : « C'est enregistré :
    Robert, samedi vingt heures, quatre personnes. »
 6. Avant ce retour, AUCUNE réservation n'existe : si le client change l'heure ou la
    date, repropose simplement le créneau, sans parler de « modifier ».
@@ -478,9 +477,6 @@ CARNET_INJOIGNABLE = (
 CARNET_REFUSE = (
     "Le carnet de réservations du restaurant a refusé cette demande. Ne dis pas qu'elle "
     "est enregistrée : propose un autre créneau, ou prends un message (take_message).")
-CONSIGNE_A_VALIDER = (
-    "Demande enregistrée, que le restaurant doit encore valider. Ne dis PAS « confirmé » : "
-    "dis au client que sa demande est bien transmise au restaurant, qui la valide.")
 
 
 CONSIGNE_NUMERO_MASQUE = (
@@ -848,7 +844,6 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
         return _refus(CARNET_REFUSE)
     except connecteurs.Injoignable as exc:
         logger.warning(f"carnet de l'établissement {tenant.id} injoignable pendant {name} : {exc}")
-        connecteurs.signaler_panne(tenant, name, str(exc), call_id)
         return _refus(CARNET_INJOIGNABLE)
 
 
@@ -924,10 +919,6 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
                     "customer_name": modifiee.get("customer_name"),
                     "date": modifiee["date"], "jour": _jour_en_clair(modifiee["date"]),
                     "time": modifiee["time"], "party_size": modifiee["party_size"]}
-        if "customer_name" in champs and connecteurs.est_resos(tenant):
-            # resOS fait foi et son nom ne se change pas d'ici : il part en note.
-            resultat["consigne"] = ("Le nom corrigé est transmis au restaurant, qui met son "
-                                    "carnet à jour. Dis « c'est noté », pas « c'est modifié ».")
         return json.dumps(resultat, ensure_ascii=False)
 
     if name == "check_availability":
@@ -986,9 +977,8 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
         try:
             connues = await carnet.retrouver(telephone, a_partir_de=jour)
         except connecteurs.Refus:
-            # Le carnet n'a pas su faire la recherche (resOS : ce filtre n'a jamais été
-            # éprouvé sur le vrai service). On ne sait pas s'il y a un doublon — et ne
-            # plus pouvoir réserver du tout serait pire qu'un doublon.
+            # Le carnet n'a pas su faire la recherche. On ne sait pas s'il y a un
+            # doublon — et ne plus pouvoir réserver du tout serait pire qu'un doublon.
             connues = []
         for deja in connues:
             if _jour(deja["date"]) == jour and _hhmm(deja["time"]) == heure:
@@ -1009,13 +999,6 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
         notes=notes)
     notifications.planifier(tenant, "reservation_creee",
                             {"reservation": reservation, "appel_id": call_id})
-    if reservation.get("a_valider"):
-        # resOS : la réservation est une DEMANDE que le restaurant accepte (décision du
-        # 25/09/2026). Annoncer « c'est confirmé » serait une promesse qu'on ne tient pas.
-        return json.dumps(
-            {"status": "pending_restaurant_approval", "reservation_id": reservation["id"],
-             "jour": _jour_en_clair(jour),
-             "consigne": CONSIGNE_A_VALIDER}, ensure_ascii=False)
     # Le SMS de confirmation (app/sms.py) : seulement pour une table CONFIRMÉE, et seulement
     # si l'établissement l'a allumé. Le résultat dit au modèle s'il part, parce que c'est
     # la seule chose qui l'autorise à le promettre au client.
@@ -1060,7 +1043,6 @@ async def respond(tenant: Tenant, history: list, user_text: str,
     donc jamais de message système, quel que soit le nombre de tours.
     """
     client = get_client()
-    tenant = connecteurs.avec_horaires_du_carnet(tenant)
     nom = (await connecteurs.pour(tenant).dernier_nom(caller_number)
            if caller_number else None)
     api_messages = (

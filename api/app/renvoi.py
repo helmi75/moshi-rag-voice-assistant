@@ -26,7 +26,7 @@ from datetime import datetime, time, timedelta
 from typing import Optional
 from xml.sax.saxutils import escape  # nosemgrep: use-defused-xml — échappe le TwiML qu'on écrit, ne lit aucun XML
 
-from . import calls, connecteurs, db, disponibilite, horloge, telegram
+from . import calls, db, disponibilite, horloge, telegram
 
 # Pourquoi l'assistante passe la main. Rangé dans `calls.secours_motif`.
 VOIX, MODELE, TRANSCRIPTION = "voix", "modele", "transcription"
@@ -241,7 +241,7 @@ def appel_fini(etat: Optional[str]) -> bool:
 def on_decroche(tenant, instant: Optional[datetime] = None) -> bool:
     """Y a-t-il quelqu'un au restaurant pour décrocher, à cette heure ?"""
     instant = instant or horloge.maintenant()
-    horaires = disponibilite.charger(connecteurs.avec_horaires_du_carnet(tenant).opening_hours)
+    horaires = disponibilite.charger(tenant.opening_hours)
     if not disponibilite.est_configure(horaires):
         debut, fin = JOURNEE_PAR_DEFAUT
         return debut <= instant.time() < fin

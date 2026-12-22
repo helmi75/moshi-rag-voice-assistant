@@ -123,7 +123,7 @@ referment. Tout nouvel élément de la barre latérale va DANS `.menu`.
 - **FastAPI** rend `None` pour un champ de formulaire VIDE comme pour un champ absent :
   pour distinguer « vidé » de « non envoyé », lire `await request.form()`.
 - Une variable de contexte qui porte le nom d'une fonction globale de gabarit
-  (`carnet_resos`, `statique`, `theme_choisi`…) la masque : `'bool' object is not callable`.
+  (`statique`, `theme_choisi`…) la masque : `'bool' object is not callable`.
 - `str.isdigit()` accepte « ² » : pour un identifiant d'URL, `isascii() and isdigit()`,
   et borner la longueur (SQLite déborde au-delà de 18 chiffres).
 - Ne jamais affirmer dans une page ce que la base ne dit pas (« première réservation »,

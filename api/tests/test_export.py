@@ -92,12 +92,6 @@ class TestContenu:
         fiche = json.loads(_archive(deux_restaurants["a"].id).read("etablissement.json"))
         assert fiche["name"] == "Chez Export"
 
-    def test_un_etablissement_resos_est_signale_dans_le_lisez_moi(self, deux_restaurants):
-        tenant = deux_restaurants["a"]
-        tenants.update_tenant(tenant.id, booking_provider="resos")
-        texte = _archive(tenant.id).read("LISEZMOI.txt").decode("utf-8")
-        assert "resOS" in texte and "font foi" in texte
-
 
 class TestCloisonnementDeLArchive:
     def test_rien_d_un_autre_etablissement_dans_l_archive(self, deux_restaurants):

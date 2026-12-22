@@ -1,14 +1,13 @@
 """Réservations : le calendrier mois / semaine / jour (SCRUM-112), la liste paginée, et
 l'édition sur place htmx — en ligne de tableau (_row ⇄ _row_edit) ou en carte du
 calendrier (_carte ⇄ _carte_edition)."""
-import asyncio
 from datetime import date as _date, time as _time
 from typing import Optional
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from .. import calls, connecteurs, db, disponibilite, horloge, reservations, tenants
+from .. import calls, db, disponibilite, horloge, reservations, tenants
 from ..users import User
 from . import calendrier, deps, presenters
 
@@ -42,28 +41,10 @@ def _portee(user: User, tenant_id: Optional[int]) -> list:
     return [deps.resolve_tenant(tenant_id if user.is_superadmin else user.tenant_id, user)]
 
 
-async def _lire(portee: list, debut: str, fin: str) -> tuple[list[dict], list[str]]:
-    """Les réservations de la période, dans le carnet de CHAQUE établissement : le nôtre
-    en base, resOS par son API (lus en parallèle). Un resOS injoignable n'empêche pas
-    d'afficher les autres : il est signalé, jamais montré comme une journée vide."""
-    internes = [t.id for t in portee if not connecteurs.est_resos(t)]
-    lignes = await db.hors_boucle(reservations.entre, debut, fin, internes)
-    resas = [calendrier.interne(r, r["tenant_id"]) for r in lignes]
-
-    async def depuis_resos(tenant):
-        try:
-            lot = await connecteurs.pour(tenant).entre(debut, fin)
-        except (connecteurs.Injoignable, connecteurs.Refus) as exc:
-            return [], f"{tenant.name} : réservations resOS illisibles ({exc})."
-        return [calendrier.resos(r, tenant.id) for r in lot], None
-
-    echecs = []
-    for lot, echec in await asyncio.gather(
-            *(depuis_resos(t) for t in portee if connecteurs.est_resos(t))):
-        resas += lot
-        if echec:
-            echecs.append(echec)
-    return resas, echecs
+async def _lire(portee: list, debut: str, fin: str) -> list[dict]:
+    """Les réservations de la période, dans le carnet de chaque établissement affiché."""
+    lignes = await db.hors_boucle(reservations.entre, debut, fin, [t.id for t in portee])
+    return [calendrier.interne(r, r["tenant_id"]) for r in lignes]
 
 
 async def _horaires(portee: list) -> Optional[dict]:
@@ -71,12 +52,7 @@ async def _horaires(portee: list) -> Optional[dict]:
     fermé ici est ouvert ailleurs."""
     if len(portee) != 1:
         return None
-    tenant = portee[0]
-    if connecteurs.est_resos(tenant):
-        from .routes_horaires import _horaires_resos
-
-        return disponibilite.charger(await _horaires_resos(tenant))
-    return disponibilite.charger(tenant.opening_hours)
+    return disponibilite.charger(portee[0].opening_hours)
 
 
 _JOURS_COURTS = ("lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim.")
@@ -121,7 +97,7 @@ async def reservations_page(
     aujourd_hui = horloge.aujourd_hui()
     ancre = calendrier.ancre(jour, aujourd_hui)
     debut, fin = calendrier.bornes(vue, ancre)
-    resas, echecs = await _lire(portee, debut.isoformat(), fin.isoformat())
+    resas = await _lire(portee, debut.isoformat(), fin.isoformat())
     horaires = await _horaires(portee)
     groupes = calendrier.par_jour(resas)
 
@@ -139,14 +115,12 @@ async def reservations_page(
         **communs, "titre": calendrier.titre(vue, ancre),
         "precedent": precedent.isoformat(), "suivant": suivant.isoformat(),
         "aujourd_hui": aujourd_hui.isoformat(), "ancre_iso": ancre.isoformat(),
-        "echecs": echecs,
         "resume": calendrier.resume([r for c in periode for r in c["resas"]]),
         "entetes": _JOURS_COURTS,
         "semaines": [cases[i:i + 7] for i in range(0, len(cases), 7)],
         "colonnes": cases,
         "heures": calendrier.heures(resas),
         "par_heure": {c["iso"]: calendrier.par_heure(c["resas"]) for c in cases},
-        "lu_dans_resos": any(connecteurs.est_resos(t) for t in portee),
     }
     return deps.templates.TemplateResponse(request, "reservations/calendrier.html", contexte)
 
@@ -186,24 +160,10 @@ async def reservation_fiche(request: Request, tenant_id: int, ref: str,
     propre établissement devant l'identifiant d'une réservation qui n'est pas la sienne."""
     deps.ensure_csrf(request)
     tenant = await db.hors_boucle(deps.resolve_tenant, tenant_id, user)
-    if connecteurs.est_resos(tenant):
-        try:
-            lue = await connecteurs.pour(tenant).lire(ref)
-        except connecteurs.Refus:
-            # resOS a LU la demande et l'a rejetée (identifiant mal formé ou périmé) :
-            # réessayer ne changera rien, c'est une réservation introuvable, pas une panne.
-            lue = None
-        except connecteurs.Injoignable as exc:
-            return deps.templates.TemplateResponse(
-                request, "reservations/fiche.html",
-                {"resa": None, "erreur": f"Réservation resOS illisible ({exc})."},
-                status_code=502)
-        resa = calendrier.resos(lue, tenant.id) if lue else None
-    else:
-        cle = _cle_interne(ref)
-        ligne = await db.hors_boucle(reservations.get_reservation, cle) if cle else None
-        resa = (calendrier.interne(ligne, tenant.id)
-                if ligne and ligne["tenant_id"] == tenant.id else None)
+    cle = _cle_interne(ref)
+    ligne = await db.hors_boucle(reservations.get_reservation, cle) if cle else None
+    resa = (calendrier.interne(ligne, tenant.id)
+            if ligne and ligne["tenant_id"] == tenant.id else None)
     if resa is None:
         raise HTTPException(status_code=404, detail="Réservation introuvable.")
     contexte = await db.hors_boucle(_contexte_fiche, request, tenant, resa)
@@ -224,12 +184,11 @@ def _cle_interne(ref: str) -> Optional[int]:
 def _contexte_fiche(request: Request, tenant, resa: dict) -> dict:
     from .routes_calls import _pane_context
 
-    externe = resa["source"] == "resos"
-    appel = calls.appel_d_une_reservation(tenant.id, resa["id"], externe=externe)
+    appel = calls.appel_d_une_reservation(tenant.id, resa["id"])
     # La conversation : le panneau de la fiche d'appel, tel quel.
     panneau = _pane_context(request, appel) if appel else {}
     # Le numéro du client : celui de la réservation s'il est au format international,
-    # sinon celui de l'appel qui l'a prise (resOS garde le numéro tel qu'il a été saisi).
+    # sinon celui de l'appel qui l'a prise (une saisie à la main garde le numéro tel quel).
     numero = (calls.numero_appelant(resa.get("customer_phone"))
               or (appel or {}).get("caller_number"))
     try:
@@ -237,7 +196,7 @@ def _contexte_fiche(request: Request, tenant, resa: dict) -> dict:
     except (TypeError, ValueError):
         quand = resa.get("date") or "Date inconnue"
     # Le super-admin revient au jour de CET établissement : sans `tenant_id`, il
-    # retombait sur tout le parc — et la page relisait le resOS de chaque établissement.
+    # retombait sur tout le parc.
     cible = {"vue": "jour", "jour": resa.get("date") or ""}
     if request.state.user.is_superadmin:
         cible["tenant_id"] = tenant.id
@@ -247,9 +206,7 @@ def _contexte_fiche(request: Request, tenant, resa: dict) -> dict:
         # « Marquer traité », dans le panneau de l'appel, revient ICI et non à la fiche
         # de l'appel.
         "retour_message": request.url.path,
-        # resOS ne rend que les réservations À VENIR d'un numéro : son historique reste
-        # dans resOS, la fiche le dit plutôt que d'afficher une liste trompeuse.
-        "autres": [] if externe else [
+        "autres": [
             calendrier.interne(r, tenant.id)
             for r in reservations.du_client(tenant.id, resa.get("customer_phone"))
             if r["id"] != resa["id"]],

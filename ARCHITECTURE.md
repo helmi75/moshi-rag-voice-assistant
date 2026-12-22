@@ -70,11 +70,12 @@ pour la voix comme pour le SMS.
 
 **Le carnet de réservations** (`connecteurs/`) : `run_tool` ne sait pas non plus *où*
 part une réservation. Il demande `connecteurs.pour(tenant)` et parle à une interface
-commune — chercher un créneau, créer, retrouver par numéro, modifier, annuler. Deux
-carnets : le nôtre (`reservations.py`, par défaut) et resOS (`connecteurs/resos.py`,
-réglé par établissement dans l'admin, clé dans `RESOS_API_KEYS`). Tout ce qui n'est pas
-une réponse sûre de resOS devient un refus que le modèle relit : il n'annonce jamais une
-réservation que personne ne verra. Détails, hypothèses et limites : `docs/RESOS.md`.
+commune — chercher un créneau, créer, retrouver par numéro, modifier, annuler. Un seul
+carnet aujourd'hui, le nôtre (`connecteurs/interne.py`, sur `reservations.py`) : resOS a
+été retiré le 05/12/2026 (ASSISTANTE-204), aucun restaurant ne s'en servait. L'interface
+et ses trois exceptions (`Injoignable`, `Refus`, `Complet`) restent le contrat d'un
+prochain carnet : tout ce qui n'est pas une réponse sûre devient un refus que le modèle
+relit, il n'annonce jamais une réservation que personne ne verra.
 
 ## Les outils et ce que le serveur refuse
 
@@ -151,7 +152,7 @@ puis il a été retiré avec son GPU le 28/11/2026 (ASSISTANTE-103, `docs/VOXTRA
 
 ## Exploitation
 
-- **Supervision** (`supervision.py`, [docs/SUPERVISION.md](docs/SUPERVISION.md)) : 21
+- **Supervision** (`supervision.py`, [docs/SUPERVISION.md](docs/SUPERVISION.md)) : 20
   contrôles, une seule source pour l'écran « Santé & coûts » et la sonde `/supervision`.
   « Pas de mesure » n'est jamais un feu vert. La tournée de 8 h (`tournee.py`) les relit
   avec les échecs de GitHub Actions et n'écrit aux super-admins que si un point est à voir.
