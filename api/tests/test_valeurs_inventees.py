@@ -143,8 +143,8 @@ class TestAvecLesObjetsDePipecat:
         recu = {}
 
         async def faux_run_tool(tenant, name, args, caller_number=None, call_id=None,
-                                conversation=None):
-            recu["conversation"] = conversation
+                                conversation=None, echanges=None):
+            recu["conversation"], recu["echanges"] = conversation, echanges
             return json.dumps({"status": "confirmed", "reservation_id": 7})
 
         async def rappel(resultat, **kwargs):
@@ -160,6 +160,8 @@ class TestAvecLesObjetsDePipecat:
         handler = bot.make_tool_handler(object(), [], caller_number=APPELANT, call_id=1)
         asyncio.run(handler(params))
         assert recu["conversation"] == "Pour quatre à vingt heures, au nom de Raymond."
+        assert recu["echanges"] == [
+            {"role": "user", "content": "Pour quatre à vingt heures, au nom de Raymond."}]
 
     def test_un_message_qui_n_est_pas_un_dict_est_saute(self):
         messages = [object(), {"role": "user", "content": "Pour deux."}]

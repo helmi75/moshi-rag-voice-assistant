@@ -85,6 +85,13 @@ def _fragment(role: str, texte: str, debut: int, fin: int) -> dict:
     return {"type": genre, "delta": texte, "start_ms": debut, "end_ms": fin}
 
 
+def _accord(resume: str, debut: int) -> list[dict]:
+    """Le récapitulatif et le « oui » du client : sans eux, le serveur refuse la table
+    (`accord.donne`, ASSISTANTE-206)."""
+    return [_fragment("assistant", f" Je récapitule : {resume}, c'est bien ça ?", debut + 100, debut + 1300),
+            _fragment("user", " Oui.", debut + 1400, debut + 1700)]
+
+
 def _appel_d_outil(nom: str, arguments: dict, call_id: str = "call_1", delegation: str = "del_1") -> dict:
     return {"type": "response.event", "delegation_id": delegation, "event": {
         "type": "response.output_item.done",
@@ -432,6 +439,7 @@ class TestLaSession:
         # pendant son silence : s'il fait répéter, elle redit.
         consignes = live.configuration(tenant, "PROMPT")["instructions"]
         assert "Après une question, tais-toi" in consignes
+        consignes = " ".join(consignes.split())
         assert "Tant qu'il se tait" in consignes and "une seule fois par question" in consignes
         assert "S'il te fait répéter" in consignes
 
@@ -695,9 +703,10 @@ class TestLeCerveauEstLeNotre:
             dits = session.de_type("session.commentary.append")
             if evt["type"] == "session.commentary.append" and len(dits) == 1:      # l'accueil
                 return [_fragment("assistant", " Bonjour.", 0, 500),
-                        _fragment("user", " Une table pour quatre à vingt heures trente, au nom de Dupont.", 1000, 3000), CONFIE]
+                        _fragment("user", " Une table pour quatre à vingt heures trente, au nom de Dupont.", 1000, 3000),
+                        *_accord("Dupont, vingt heures trente, quatre personnes", 3000), CONFIE]
             if evt["type"] == "session.commentary.append" and len(dits) == 2:      # le résultat
-                return [_fragment("assistant", " C'est enregistré. Au revoir.", 4000, 5200)]
+                return [_fragment("assistant", " C'est enregistré. Au revoir.", 6000, 7200)]
             return []
 
         session = FausseSession(scenario)
@@ -797,9 +806,10 @@ class TestLeCerveauEstLeNotre:
         def scenario(evt, session):
             dits = session.de_type("session.commentary.append")
             if evt["type"] == "session.commentary.append" and len(dits) == 1:
-                return [_fragment("user", " Une table pour deux, vingt heures trente ou midi et demi, au nom de Tenace.", 0, 900), CONFIE]
+                return [_fragment("user", " Une table pour deux, vingt heures trente ou midi et demi, au nom de Tenace.", 0, 900),
+                        *_accord("Tenace, vingt heures trente ou midi et demi, deux personnes", 900), CONFIE]
             if evt["type"] == "session.commentary.append" and len(dits) == 2:
-                return [_fragment("assistant", " C'est enregistré. Au revoir.", 2000, 3000)]
+                return [_fragment("assistant", " C'est enregistré. Au revoir.", 4000, 5000)]
             return []
 
         session = FausseSession(scenario)
@@ -934,9 +944,10 @@ class TestUneReservationAnnonceeSansEtreEnregistree:
         def scenario(evt, session):
             dits = session.de_type("session.commentary.append")
             if evt["type"] == "session.commentary.append" and len(dits) == 1:
-                return [_fragment("user", " Une table pour deux à vingt heures trente, au nom de Vrai.", 0, 900), CONFIE]
+                return [_fragment("user", " Une table pour deux à vingt heures trente, au nom de Vrai.", 0, 900),
+                        *_accord("Vrai, vingt heures trente, deux personnes", 900), CONFIE]
             if evt["type"] == "session.commentary.append" and len(dits) == 2:
-                return [_fragment("assistant", " C'est enregistré. Au revoir.", 2000, 3000)]
+                return [_fragment("assistant", " C'est enregistré. Au revoir.", 4000, 5000)]
             return []
 
         session = FausseSession(scenario)
@@ -998,8 +1009,9 @@ class TestUneReservationAnnonceeSansEtreEnregistree:
         def scenario(evt, session):
             dits = session.de_type("session.commentary.append")
             if evt["type"] == "session.commentary.append" and len(dits) == 1:
-                return [_fragment("user", " Six personnes à dix-neuf heures trente, au nom de Petit. Oui.", 0, 900),
-                        _fragment("assistant", " C'est enregistré, on vous attend jeudi.", 1000, 2500)]
+                return [_fragment("user", " Six personnes à dix-neuf heures trente, au nom de Petit.", 0, 900),
+                        *_accord("Petit, dix-neuf heures trente, six personnes", 900),
+                        _fragment("assistant", " C'est enregistré, on vous attend jeudi.", 3000, 4500)]
             if evt["type"] == "session.commentary.append" and len(dits) == 3:
                 return [_fragment("assistant", " Voilà, c'est bien noté. Au revoir.", 5000, 6000)]
             return []

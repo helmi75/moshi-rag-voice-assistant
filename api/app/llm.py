@@ -20,7 +20,7 @@ from openai import AsyncOpenAI
 
 from loguru import logger
 
-from . import (connecteurs, db, disponibilite, essai, horloge, messages, notifications,
+from . import (accord, connecteurs, db, disponibilite, essai, horloge, messages, notifications,
                quotas, reservations, sms, tenants as fiches)
 from .tenants import Tenant
 
@@ -450,8 +450,8 @@ Quand on te fait répéter (« comment ? », « pardon ? »), NE REDIS JAMAIS la
 phrase : redis-la AUTREMENT et plus courte.
 
 # Fin d'appel
-Une fois la demande réglée, demande « Autre chose ? ». S'il n'y a rien, conclus en une
-phrase avec « au revoir » ou « bonne journée » : ces formules terminent l'appel.
+Table ou message noté : « Autre chose ? », UNE fois, jamais après un renseignement.
+S'il n'y a rien, conclus en une phrase avec « au revoir » ou « bonne journée » : ces formules terminent l'appel.
 
 # Informations de l'établissement
 {tenant.knowledge_base}"""
@@ -766,7 +766,8 @@ async def _refuser_l_enregistrement(call_id: Optional[int]) -> str:
 async def run_tool(tenant: Tenant, name: str, tool_input: dict,
                    caller_number: Optional[str] = None,
                    call_id: Optional[int] = None,
-                   conversation: Optional[str] = None) -> str:
+                   conversation: Optional[str] = None,
+                   echanges: Optional[list[dict]] = None) -> str:
     """Exécute un outil métier. Partagé entre le mode Gather (respond) et le
     pipeline streaming Pipecat (voice/bot.py).
 
@@ -781,6 +782,9 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
     `conversation` : ce qui a été dit jusqu'ici, par le client et par l'assistante (ni le
     prompt ni les résultats d'outils). Une réservation n'est créée qu'avec un nombre de
     personnes et une heure qu'on y trouve (`_non_dit`). Absente, rien n'est vérifié.
+
+    `echanges` : les mêmes propos, tour par tour. Une réservation n'est créée qu'après un
+    récapitulatif auquel le client a répondu (`accord.donne`). Absents, rien n'est vérifié.
 
     Chaque accès à la base passe par `db.hors_boucle` : cette fonction s'exécute dans la
     boucle d'événements qui sert TOUS les appels en cours, et un verrou SQLite attendu
@@ -836,7 +840,7 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
         return json.dumps({"error": f"outil inconnu: {name}"}, ensure_ascii=False)
     try:
         return await _outil_du_carnet(connecteurs.pour(tenant), tenant, name, tool_input,
-                                      caller_number, call_id, conversation)
+                                      caller_number, call_id, conversation, echanges)
     except connecteurs.Complet as exc:
         return _refus_complet(exc.autres_horaires)
     except connecteurs.Refus as exc:
@@ -849,7 +853,8 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
 
 async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
                            caller_number: Optional[str], call_id: Optional[int],
-                           conversation: Optional[str] = None) -> str:
+                           conversation: Optional[str] = None,
+                           echanges: Optional[list[dict]] = None) -> str:
     """Les outils qui lisent ou écrivent une réservation, quel que soit le carnet."""
     if name == "find_reservation":
         trouvees = await carnet.retrouver(caller_number, a_partir_de=tool_input.get("date"))
@@ -959,6 +964,10 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
     non_dit = _non_dit(tool_input, conversation)
     if non_dit:
         return _refus(non_dit)
+    # Appel 305, le 22/12/2026 : table créée avant le récapitulatif, client qui annule, et
+    # une réservation bien réelle qu'on lui a dite inexistante (ASSISTANTE-206).
+    if not accord.donne(echanges, tool_input):
+        return _refus(accord.refus(tool_input))
     # Appel masqué : le numéro dicté va dans les NOTES, jamais dans le téléphone de la
     # réservation — c'est ce champ-là qui ouvre la modification (#33), et le modèle ne
     # le fournit pas. Les notes, elles, sont lues par le restaurant qui doit rappeler.

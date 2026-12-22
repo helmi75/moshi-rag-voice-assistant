@@ -83,7 +83,7 @@ class TestLeHandlerTransmetLeNumero:
         recu = {}
 
         async def faux_run_tool(tenant, name, args, caller_number=None, call_id=None,
-                                conversation=None):
+                                conversation=None, echanges=None):
             recu["numero"] = caller_number
             recu["call_id"] = call_id
             return json.dumps({"status": "confirmed", "reservation_id": 7})

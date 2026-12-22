@@ -1,0 +1,128 @@
+"""Le client a-t-il répondu à un récapitulatif de CETTE réservation ?
+
+Appel 305, le 22/12/2026 : le modèle a créé la table dans la foulée de la vérification du
+créneau, avant d'avoir récapitulé. Le client a annulé, l'assistante a dit que rien n'était
+réservé, et la table existait. La règle était écrite dans le prompt ; ici, c'est le serveur
+qui la tient (`llm.run_tool`, `create_reservation`).
+
+Ce module ne juge pas le SENS de la réponse (« oui », « non finalement ») : c'est le travail
+du modèle. Il exige que la question ait été posée, avec ce jour, cette heure et ce nombre de
+personnes, et que le client ait parlé après. Pur : aucune lecture, aucune écriture.
+"""
+import re
+from datetime import datetime
+from typing import Optional
+
+# Ce qui reconnaît un refus d'ici dans un résultat d'outil, même réencodé (accents échappés).
+_TRACE = "[nom], [jour], [heure]"
+
+_FORMULES = re.compile(
+    r"récapitul|c'est (?:bien )?(?:ça|cela|correct|exact)|\bconfirm|\btoujours\b"
+    r"|\brecap|is that (?:right|correct|ok)|does that (?:sound|work)", re.IGNORECASE)
+# Un mot glissé pendant que l'assistante parle ne coupe pas son récapitulatif en deux :
+# GPT-Live écoute pendant qu'elle parle et découpe les tours en conséquence.
+_ACQUIESCE = {"oui", "ouais", "ok", "okay", "d'accord", "hein", "euh", "hum", "mmh", "mhm",
+              "voilà", "yes", "yeah", "allô"}
+
+
+def _signature(demande: dict) -> str:
+    """La demande refusée, en ASCII : le refus ne se lève que pour elle."""
+    return f"(ref {demande.get('date')} {demande.get('time')} {demande.get('party_size')})"
+
+
+def refus(demande: dict) -> str:
+    """Ce que le modèle lit quand la table est refusée faute d'accord."""
+    return ("Rien n'est enregistré : le client n'a pas encore répondu à un récapitulatif de cette "
+            "réservation. Ne dis pas qu'elle est faite. Ta réponse est cette seule question : "
+            f"« Je récapitule : {_TRACE}, [nombre de personnes], c'est bien ça ? » "
+            f"Tu rappelleras cet outil quand il aura dit oui. {_signature(demande)}")
+
+
+def est_un_refus(resultat) -> bool:
+    return _TRACE in str(resultat or "")
+
+
+def question(demande: dict) -> str:
+    """Le récapitulatif que le serveur fait dire lui-même, quand le modèle ne le rend pas."""
+    from .llm import _hhmm, _jour_en_clair
+
+    heure, _, minutes = str(_hhmm(demande.get("time"))).partition(":")
+    dite = {"12:00": "midi", "0:00": "minuit"}.get(
+        f"{heure.lstrip('0') or '0'}:{minutes}",
+        f"{heure.lstrip('0') or '0'} h" + ("" if minutes == "00" else f" {minutes}"))
+    couverts = demande.get("party_size")
+    jour = " ".join(_jour_en_clair(demande.get("date")).split()[:3])
+    return (f"Je récapitule : {demande.get('customer_name')}, {jour}, {dite}, "
+            f"{couverts} personne{'' if str(couverts) == '1' else 's'}, c'est bien ça ?")
+
+
+def _propre(texte) -> str:
+    return " ".join(str(texte or "").replace("’", "'").split())
+
+
+def _simple_acquiescement(texte: str) -> bool:
+    return all(mot in _ACQUIESCE for mot in re.findall(r"[\w']+", texte.casefold()))
+
+
+def _dit_cette_demande(texte: str, demande: dict) -> bool:
+    """Cette heure, ce nombre, et pas un autre jour de la semaine."""
+    from .llm import _JOURS_DITS, _mots, _non_dit
+
+    if not texte or _non_dit(demande, texte):
+        return False
+    jours = {_JOURS_DITS[mot] for mot in _mots(texte).split() if mot in _JOURS_DITS}
+    try:
+        voulu = datetime.strptime(str(demande.get("date")), "%Y-%m-%d").weekday()
+    except ValueError:
+        return True
+    return not jours or voulu in jours
+
+
+def _a_la_forme(texte: str, demande: dict) -> bool:
+    """Une formule de récapitulatif, ou une question qui porte le nom."""
+    from .llm import _mots
+
+    nom = _mots(str(demande.get("customer_name") or "")).split()
+    return bool(_FORMULES.search(texte)) or (
+        "?" in texte and any(len(m) > 1 and f" {m} " in _mots(texte) for m in nom))
+
+
+def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
+    """Vrai si un récapitulatif de cette demande a été dit, puis suivi d'un mot du client.
+
+    `echanges` : les tours `{"role", "content"}` dans l'ordre ; un tour `tool` porte ce
+    qu'un outil a rendu. None : échange illisible, rien n'est vérifié.
+
+    Deux assouplissements, pour ne pas faire tourner le client en rond : après un premier
+    récapitulatif, une correction confirmée (« deux au lieu de quatre, c'est bien ça ? »)
+    suffit ; et après un refus d'ici, une nouvelle QUESTION suivie d'une réponse suffit,
+    pour cette même demande."""
+    from .llm import _nombres_dits
+
+    if echanges is None:
+        return True
+    propos, recapitule, refuse = "", "", False
+    for tour in echanges:
+        texte = _propre(tour.get("content"))
+        if tour.get("role") == "tool":
+            if est_un_refus(texte):
+                refuse, propos = _signature(demande) in texte, ""
+        elif tour.get("role") == "assistant" and texte:
+            propos = f"{propos} {texte}".strip()
+        elif tour.get("role") == "user" and texte:
+            if refuse and "?" in propos:
+                return True
+            if _a_la_forme(propos, demande):
+                if _dit_cette_demande(propos, demande) or (
+                        recapitule and "?" in propos
+                        and _dit_cette_demande(f"{recapitule} {propos}", demande)):
+                    return True
+                if len(_nombres_dits(propos)) >= 2 or "récapitul" in propos.casefold():
+                    recapitule = propos
+            # Une question finie est close par la réponse : la suivante repart de zéro,
+            # sinon « pour cinq ? », « oui », « au nom de Durand ? » vaudraient un
+            # récapitulatif. Une phrase coupée en plein milieu, elle, continue.
+            finie = propos.endswith(("?", "!", "."))
+            if "?" in propos or (finie and not _simple_acquiescement(texte)):
+                propos = ""
+    return False

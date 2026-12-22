@@ -43,7 +43,7 @@ from loguru import logger
 from starlette.websockets import WebSocketDisconnect
 from websockets.asyncio.client import connect as _connexion
 
-from .. import annonce, llm, rgpd
+from .. import accord, annonce, llm, rgpd
 from ..tenants import Tenant
 from . import ulaw
 
@@ -281,10 +281,15 @@ _CONSIGNES_VOIX = """
 Quand on te donne l'accueil à dire, dis-le MOT POUR MOT, puis écoute.
 Tu parles un français de France, standard et naturel, comme une Parisienne dont c'est la
 langue maternelle : aucun accent étranger, aucune intonation anglophone. Débit posé.
-Après une question, tais-toi et laisse au client le temps de répondre : il réfléchit ou
-cherche son agenda. Tant qu'il se tait, ne repose pas la question et ne dis pas « je vous
-écoute » : relance une seule fois par question, et seulement après un long silence d'une
-dizaine de secondes. S'il te fait répéter, ou si tu n'as pas compris, redis-la autrement.
+Après une question, tais-toi et laisse au client le temps de répondre. « Euh », « pour le
+nom… », une phrase inachevée, une lettre seule : il cherche, il n'a pas fini. Tant qu'il se
+tait ou qu'il cherche, ne dis RIEN, pas même « je vous écoute », « prenez votre temps » ou
+« à quel nom ? » : relance une seule fois par question, et seulement après un long silence
+d'une dizaine de secondes.
+S'il te fait répéter, ou si tu n'as pas compris, redis-la autrement. Des gens parlent
+parfois autour de lui : à une phrase dite à quelqu'un d'autre, ne réponds pas, attends.
+S'il te pose une autre question, réponds-lui.
+Après un renseignement, tais-toi aussi : pas de « Autre chose ? », il enchaînera.
 Tu n'as AUCUN outil toi-même. Chaque fois que les consignes ci-dessus disent d'appeler
 un outil — vérifier un créneau, enregistrer, retrouver, modifier ou annuler une
 réservation, prendre un message, arrêter l'enregistrement de l'appel quand le client le
@@ -454,6 +459,8 @@ class Appel:
         self.outils_appeles: list[dict] = []
         self.delegations: list[dict] = []    # ce que le cerveau a rendu, travail par travail
         self.reservations: list = []
+        # Où en était l'échange quand le serveur a refusé une table faute d'accord du client.
+        self._refus_d_accord: Optional[tuple[int, str]] = None
         self.secondes_voix: Optional[float] = None
         self.jetons = {"generations": 0, "jetons_entree": 0, "jetons_cache": 0, "jetons_sortie": 0}
         self.raccroche_par_nous = False
@@ -772,8 +779,13 @@ class Appel:
         self._outils_en_cours.discard(asyncio.current_task())
         # `expliquee` couvre aussi la réservation RETROUVÉE : la voix parlait d'une table
         # qui existait déjà, et c'est vrai.
-        await self._dire(_C_EST_BIEN_NOTE if annonce.expliquee(self.outils_appeles)
-                         else _PAS_PU_ENREGISTRER)
+        if annonce.expliquee(self.outils_appeles):
+            await self._dire(_C_EST_BIEN_NOTE)
+            return
+        # Refusée faute de récapitulatif reconnu : poser la question, pas « rappelez ».
+        refusee = next((o for o in reversed(self.outils_appeles[deja:])
+                        if o["nom"] == "create_reservation" and accord.est_un_refus(o["resultat"])), None)
+        await self._dire(accord.question(refusee["arguments"]) if refusee else _PAS_PU_ENREGISTRER)
 
     async def _dire(self, texte: str) -> None:
         await self.session.send(_evenement("session.commentary.append", delegation_id=None,
@@ -903,12 +915,19 @@ class Appel:
     async def _executer_jusqu_au_bout(self, nom: str, arguments: dict,
                                       conversation: Optional[str] = None) -> str:
         try:
+            # Sans `conversation` (outil appelé par la voix elle-même), rien n'est vérifié :
+            # la transcription du client peut arriver après l'appel.
             resultat = await llm.run_tool(self.tenant, nom, arguments, self.caller_number,
-                                          self.call_id, conversation)
+                                          self.call_id, conversation,
+                                          self._echanges() if conversation is not None else None)
         except Exception as exc:
             resultat = f"Erreur outil {nom}: {exc}"
         self.outils_appeles.append({"nom": nom, "arguments": arguments, "resultat": resultat})
         if nom == "create_reservation":
+            if accord.est_un_refus(resultat):
+                self._refus_d_accord = (len(self.fragments), str(resultat))
+                logger.info(f"[gpt-live] appel {self.call_sid} : table refusée, le client n'a pas "
+                            "encore répondu à un récapitulatif")
             try:
                 reference = json.loads(resultat).get("reservation_id")
                 if reference:
@@ -916,6 +935,14 @@ class Appel:
             except (ValueError, TypeError, AttributeError):
                 pass
         return resultat
+
+    def _echanges(self) -> list[dict]:
+        """L'échange pour `accord.donne`, le dernier refus d'accord à la place où il est tombé."""
+        if self._refus_d_accord is None:
+            return self.transcription()
+        ou, resultat = self._refus_d_accord
+        return [*self.transcription(self.fragments[:ou]), {"role": "tool", "content": resultat},
+                *self.transcription(self.fragments[ou:])]
 
     def _noter_jetons(self, usage) -> None:
         if not isinstance(usage, dict):
@@ -980,10 +1007,10 @@ class Appel:
                 self.enregistreur.ecrire(piste, ulaw.decoder(bytes(tampon)))
                 tampon.clear()
 
-    def tours(self) -> list[dict]:
+    def tours(self, fragments: Optional[list[dict]] = None) -> list[dict]:
         """Les fragments regroupés en tours : même locuteur, moins de 0,8 s d'écart."""
         tours: list[dict] = []
-        for f in self.fragments:
+        for f in self.fragments if fragments is None else fragments:
             dernier = tours[-1] if tours else None
             proche = (dernier is not None and dernier["role"] == f["role"]
                       and (f["debut"] is None or dernier["fin"] is None
@@ -995,9 +1022,9 @@ class Appel:
                 tours.append(dict(f))
         return tours
 
-    def transcription(self) -> list[dict]:
+    def transcription(self, fragments: Optional[list[dict]] = None) -> list[dict]:
         return [{"role": t["role"], "content": " ".join(t["texte"].split())}
-                for t in self.tours() if t["texte"].strip()]
+                for t in self.tours(fragments) if t["texte"].strip()]
 
     def blancs_ms(self) -> list[int]:
         """Le silence entre la fin d'une phrase du client et le début de la réponse, tour
