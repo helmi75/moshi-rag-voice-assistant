@@ -67,6 +67,21 @@ def annonce_sans_trace(call: dict) -> Optional[str]:
     return (constat.get("phrase") or "—") if isinstance(constat, dict) else None
 
 
+def enregistrement_refuse(call: dict) -> Optional[str]:
+    """L'instant, « mm:ss », où l'appelant a refusé l'enregistrement, tel que la clôture
+    l'a rangé au journal (ASSISTANTE-202). Comme `annonce_sans_trace`, le journal n'est
+    déplié que s'il porte ce constat."""
+    brut = call.get("journal") or ""
+    if not isinstance(brut, str) or '"refus_appelant"' not in brut:
+        return None
+    try:
+        etat = json.loads(brut).get("enregistrement")
+    except (TypeError, ValueError, AttributeError):
+        return None
+    instant = etat.get("refus_appelant") if isinstance(etat, dict) else None
+    return instant if isinstance(instant, str) else None
+
+
 def parse_transcript(raw: Optional[str]) -> list[dict]:
     """Transcript JSON → liste de tours ; défensif (une ligne corrompue n'échoue pas)."""
     try:
@@ -125,6 +140,8 @@ def call_view(call: dict) -> dict:
         # numéro affiché est alors celui de la personne APPELÉE.
         "sortant": bool(call.get("sortant")),
         "annonce_sans_trace": annonce_sans_trace(call) if key == "a_verifier" else None,
+        # L'appelant a refusé l'enregistrement en cours d'appel (ASSISTANTE-202) : « mm:ss ».
+        "enregistrement_refuse": enregistrement_refuse(call),
         # Le moteur qui a RÉELLEMENT servi l'appel, lu à la voix rangée à sa clôture : un
         # établissement réglé sur GPT-Live peut avoir été servi par la chaîne classique.
         "moteur_libelle": MOTEURS_SERVIS.get(call.get("voix_fournisseur") or ""),

@@ -14,11 +14,20 @@ coupures. Un fichier mixé laisserait deviner ; deux pistes font entendre.
 couper la mention coupe l'enregistrement. Ce n'est pas une politesse d'implémentation,
 c'est la seule façon de garantir qu'on n'enregistre jamais quelqu'un qui n'en a pas été
 informé — et c'est vérifié par un garde-fou de mutation.
+
+**L'appelant peut refuser (ASSISTANTE-202).** Informé, il peut dire qu'il ne veut pas être
+enregistré : `refuser` arrête l'écriture de l'audio aussitôt, garde ce qui précède (il
+avait entendu la mention) et note l'instant. La transcription et le journal de bord ne
+passent pas par ici : ils continuent. C'est le serveur qui arrête, sur un outil
+(`llm.run_tool`) : le modèle ne peut ni couper l'audio seul, ni dire que c'est fait.
 """
 import asyncio
+import inspect
 import os
+import time
+import weakref
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from loguru import logger
 
@@ -36,6 +45,14 @@ DESACTIVE = "desactive"
 DISQUE = "disque"
 ECRITURE = "ecriture"
 DUREE = "duree"
+REFUS = "refus_appelant"
+
+# Les enregistreurs des appels en cours, par identifiant d'appel : c'est par là que l'outil
+# du refus retrouve celui de SON appel. En mémoire du processus, comme tout l'état vivant
+# (un seul worker uvicorn). L'identifiant vient de notre base, jamais du modèle.
+# Références faibles : un appel qui lève avant le `finally` qui ferme son enregistreur ne
+# le laisse pas vivre ici jusqu'au redémarrage.
+_EN_COURS: "weakref.WeakValueDictionary" = weakref.WeakValueDictionary()
 
 
 def _entier(nom: str, defaut: int) -> int:
@@ -120,6 +137,9 @@ class Enregistreur:
         self._file: Optional[asyncio.Queue] = None
         self._tache: Optional[asyncio.Task] = None
         self._demarre = False
+        self._debut: Optional[float] = None
+        self._refus: Optional[str] = None          # « mm:ss » depuis le début, une fois refusé
+        self._avant_refus: Optional[Callable] = None
 
     # -- cycle de vie ---------------------------------------------------------
 
@@ -149,6 +169,8 @@ class Enregistreur:
         self._file = asyncio.Queue(maxsize=self._FILE_MAX)
         self._tache = asyncio.create_task(self._boucle_ecriture())
         self._demarre = True
+        self._debut = time.monotonic()
+        _EN_COURS[self.call_id] = self
         return True
 
     def _ouvrir(self) -> None:
@@ -162,7 +184,7 @@ class Enregistreur:
 
         Appelée depuis un gestionnaire d'événement du pipeline : tout ce qui ressemble à
         un `await` ou à une exception ici se paierait en qualité de voix."""
-        if not self._demarre or not pcm16 or self._file is None:
+        if not self._demarre or self._refus is not None or not pcm16 or self._file is None:
             return
         try:
             self._file.put_nowait((piste, pcm16))
@@ -224,6 +246,8 @@ class Enregistreur:
             logger.warning(f"enregistrement : fermeture imparfaite ({exc})")
         finally:
             self._demarre = False
+            if _EN_COURS.get(self.call_id) is self:
+                del _EN_COURS[self.call_id]
             for fichier in self._fichiers.values():
                 try:
                     fichier.close()
@@ -231,14 +255,63 @@ class Enregistreur:
                     pass
             self._fichiers.clear()
 
+    # -- refus de l'appelant (ASSISTANTE-202) -----------------------------------------
+
+    def avant_refus(self, vider: Callable) -> None:
+        """Ce que le moteur doit écrire avant l'arrêt : l'audio qu'il garde en tampon
+        (jusqu'à dix secondes dans Pipecat). Sans ce vidage, la phrase même du refus, dite
+        avant lui et déjà entendue par la mention, serait perdue."""
+        self._avant_refus = vider
+
+    async def refuser(self) -> str:
+        """Arrête l'écriture de l'audio. Rend l'instant du refus, « mm:ss » depuis le début
+        de l'enregistrement. Un second refus rend le premier instant. Ne lève jamais : un
+        vidage en panne n'empêche pas l'arrêt, qui est ce que l'appelant a demandé."""
+        if self._refus is not None:
+            return self._refus
+        if self._avant_refus is not None:
+            try:
+                retour = self._avant_refus()
+                if inspect.isawaitable(retour):
+                    await retour
+                # Pipecat lance ses gestionnaires d'événement dans des tâches : le vidage
+                # n'a pas encore écrit quand il rend la main. Leur premier pas, qui dépose
+                # les tranches (sans `await`), passe pendant ces quelques tours de boucle.
+                for _ in range(3):
+                    await asyncio.sleep(0)
+            except Exception as exc:
+                logger.warning(f"enregistrement : vidage avant le refus impossible ({exc})")
+        secondes = int(time.monotonic() - (self._debut or time.monotonic()))
+        self._refus = f"{secondes // 60:02d}:{secondes % 60:02d}"
+        if self.raison is None:
+            self.raison = REFUS
+        logger.info(f"enregistrement : refusé par l'appelant à {self._refus} "
+                    f"(appel {self.call_id}) — l'audio n'est plus écrit, l'appel continue")
+        return self._refus
+
     def etat(self) -> dict:
         """Ce qui sera lu dans le journal de bord. Des faits, pas un « ok »."""
-        return {
+        etat = {
             "actif": self._demarre or self.octets > 0,
             "octets": self.octets,
             "chunks_perdus": self.chunks_perdus,
             "raison": self.raison,
         }
+        if self._refus is not None:
+            etat["refus_appelant"] = self._refus
+        return etat
+
+
+async def refuser(call_id: Optional[int]) -> dict:
+    """L'appelant ne veut pas être enregistré : arrête l'audio de SON appel.
+
+    `statut` : « arrete » (l'arrêt a eu lieu, `a` dit quand) ou « non_enregistre » (rien
+    n'était écrit pour cet appel : enregistrement coupé, disque, appel sans identifiant).
+    Lève si l'arrêt n'a pas pu se faire : l'outil le dira, sans prétendre le contraire."""
+    enregistreur = _EN_COURS.get(call_id) if call_id is not None else None
+    if enregistreur is None:
+        return {"statut": "non_enregistre", "a": None}
+    return {"statut": "arrete", "a": await enregistreur.refuser()}
 
 
 def supprimer(tenant_id: int, call_id: int) -> int:

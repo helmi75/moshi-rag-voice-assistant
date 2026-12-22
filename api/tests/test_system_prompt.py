@@ -137,9 +137,11 @@ class TestBuildSystemPrompt:
         vérifie » annoncé sans outil. Le préfixe du prompt est en cache chez le
         fournisseur : ces jetons se paient peu. Porté à 7 500 le 12/10/2026 pour le
         calendrier des sept jours (environ 170 caractères) : « calcule toi-même » notait
-        un lundi au mardi (`test_jour_dit.py`). Le plafond reste là pour que la prochaine
-        règle se paie par une autre qu'on retire."""
-        assert len(llm.build_system_prompt(_tenant())) < 7500
+        un lundi au mardi (`test_jour_dit.py`). Porté à 7 750 le 05/12/2026 pour le refus
+        de l'enregistrement (ASSISTANTE-202, environ 220 caractères) : c'est un droit de
+        l'appelant, pas une règle de style, et le prompt était à 7 492. Le plafond reste là
+        pour que la prochaine règle se paie par une autre qu'on retire."""
+        assert len(llm.build_system_prompt(_tenant())) < 7750
 
 
 class TestAppelantConnu:

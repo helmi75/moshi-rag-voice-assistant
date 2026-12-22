@@ -9,6 +9,7 @@ La base de connaissances du tenant est injectée dans le prompt système : pour 
 commerce (menu, horaires, adresse), elle tient largement dans le prompt — un RAG
 vectoriel n'apporterait rien à cette échelle (voir ARCHITECTURE.md).
 """
+import asyncio
 import json
 import os
 import re
@@ -193,11 +194,33 @@ TOOLS = [
             "required": ["subject"],
         },
     },
+    # --- Refus de l'enregistrement (ASSISTANTE-202) --------------------------------
+    # Le serveur arrête l'audio de CET appel (`enregistrement.refuser`) et dit au modèle
+    # quoi annoncer : le modèle ne coupe rien seul, et ne dit pas « c'est arrêté » sans
+    # ce retour.
+    {
+        "name": "stop_recording",
+        "description": (
+            "Arrête l'enregistrement audio de l'appel. À appeler AUSSITÔT que le client "
+            "dit qu'il ne veut pas être enregistré (« je ne veux pas être enregistré », "
+            "« arrêtez l'enregistrement », « I don't want to be recorded »). La "
+            "conversation continue normalement. Dis ensuite la phrase que l'outil te rend."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+    },
 ]
 
 # Outils qui agissent sur une réservation existante : ils exigent d'identifier
 # l'appelant, donc son numéro. Sans numéro (appel masqué, numéro purgé), ils refusent.
 OUTILS_APPELANT = ("find_reservation", "modify_reservation", "cancel_reservation")
+
+# Ce que l'assistante dit quand l'audio s'est arrêté : une phrase, puis elle reprend.
+PHRASE_REFUS = "C'est noté, la suite de l'appel n'est plus enregistrée."
+
+REGLE_ENREGISTREMENT = """- Le client refuse d'être enregistré : appelle stop_recording, dis la phrase qu'il rend,
+  reprends. JAMAIS « plus enregistré » sans ce retour. S'il insiste, propose un message
+  (take_message) pour que le restaurant le rappelle.
+"""
 
 _client: AsyncOpenAI | None = None
 
@@ -216,6 +239,12 @@ def _openai_tools() -> list[dict]:
         }
         for tool in TOOLS
     ]
+
+
+def outils_sms() -> list[dict]:
+    """Les outils du canal SMS : un SMS n'est pas enregistré, l'outil du refus
+    (ASSISTANTE-202) n'y a pas de sens."""
+    return [o for o in _openai_tools() if o["function"]["name"] != "stop_recording"]
 
 
 def get_client() -> AsyncOpenAI:
@@ -385,7 +414,7 @@ quinze août, c'est bien ça ? ».
   « je transmets » sans l'appeler ne transmet RIEN : l'appelant attendrait un rappel
   qui ne viendrait jamais.
 - Urgence réelle : invite à raccrocher et à appeler le quinze.
-
+{REGLE_ENREGISTREMENT}
 # Interdits
 - N'INVENTE RIEN. Prix, plats, horaires, disponibilités : uniquement ce qui figure
   ci-dessous ou ce que renvoie un outil. Sinon dis-le et propose de transmettre. Une
@@ -709,6 +738,34 @@ def _creneau_refuse(tenant: Tenant, date_iso, heure, jour_dit=None) -> Optional[
     return None
 
 
+async def _refuser_l_enregistrement(call_id: Optional[int]) -> str:
+    """L'appelant refuse l'enregistrement (ASSISTANTE-202). C'est le serveur qui arrête
+    l'audio, et ce qu'il rend décide de ce que l'assistante peut dire : « n'est plus
+    enregistrée » seulement si l'arrêt a eu lieu."""
+    from .voice import enregistrement
+
+    try:
+        # À l'abri d'une annulation : Pipecat annule un outil quand le client coupe la
+        # parole. Le tampon de Pipecat serait déjà arrêté et le refus jamais noté.
+        arret = await asyncio.shield(enregistrement.refuser(call_id))
+    except Exception as exc:
+        logger.warning(f"enregistrement : refus de l'appelant non appliqué ({exc})")
+        return _refus(
+            "L'enregistrement n'a pas pu être arrêté. Ne dis PAS qu'il est arrêté. "
+            "Propose au client de laisser un message (take_message) : le restaurant le "
+            "rappellera.")
+    if arret["statut"] == "arrete":
+        return json.dumps(
+            {"status": "recording_stopped", "a": arret["a"],
+             "consigne": f"Dis exactement : « {PHRASE_REFUS} », puis reprends là où vous en étiez."},
+            ensure_ascii=False)
+    return json.dumps(
+        {"status": "not_recorded",
+         "consigne": "Cet appel n'est pas enregistré. Dis : « C'est noté, cet appel n'est pas "
+                     "enregistré. », puis reprends là où vous en étiez."},
+        ensure_ascii=False)
+
+
 async def run_tool(tenant: Tenant, name: str, tool_input: dict,
                    caller_number: Optional[str] = None,
                    call_id: Optional[int] = None,
@@ -740,6 +797,9 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
             "Numéro de l'appelant inconnu (appel masqué) : impossible de retrouver ou "
             "de modifier une réservation. Prends le message et annonce un rappel."
         )
+
+    if name == "stop_recording":
+        return await _refuser_l_enregistrement(call_id)
 
     if name == "take_message":
         # Le seul outil qui n'exige PAS le numéro du réseau : un appel masqué doit pouvoir
@@ -1013,7 +1073,7 @@ async def respond(tenant: Tenant, history: list, user_text: str,
         response = await client.chat.completions.create(
             model=MODEL,
             max_tokens=1024,
-            tools=_openai_tools(),
+            tools=outils_sms(),
             messages=api_messages,
         )
         msg = response.choices[0].message

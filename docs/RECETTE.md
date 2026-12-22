@@ -176,6 +176,7 @@ Après les appels du bloc D, ouvrir **Journal des appels → un appel → Diagno
 | H4 | Prononcer un nom difficile (« Nguyen », « Kowalski ») | La chronologie montre le texte entendu et, s'il est douteux, « Transcription peu sûre » | |
 | H5 | Comparer « Entendu » et ce que tu as réellement dit | S'ils diffèrent : problème de STT. S'ils concordent mais la réponse est absurde : problème de prompt | |
 | H6 | Vérifier l'accueil au début de l'enregistrement | ⚠️ Il n'y sera **pas** : il est injecté hors pipeline. Attendu, pas un bug |
+| H7 | En cours d'appel, dire « je ne veux pas être enregistré » (puis, dans un autre appel, « I don't want to be recorded »), et continuer la réservation (ASSISTANTE-202) | Elle dit « C'est noté, la suite de l'appel n'est plus enregistrée. » et reprend là où elle en était. La fiche de l'appel porte « Enregistrement interrompu à la demande de l'appelant, à mm:ss » ; la réécoute s'arrête à ce moment-là, la transcription va jusqu'au bout. Si on insiste (« je ne veux pas parler à une machine »), elle propose de laisser un message. À jouer sur les deux moteurs | |
 
 **H3 est le test qui justifie tout le chantier.** Avant, un blanc de 3 s ne disait rien.
 Maintenant il dit lequel des quatre maillons l'a produit.

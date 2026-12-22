@@ -294,6 +294,46 @@ GARDE_FOUS = [
         panne="on enregistrerait la voix d'appelants qui n'en ont pas été informés — "
               "la faute qu'aucun journal ne rattrape et qu'aucun client ne pardonne",
     ),
+    # --- Refus de l'enregistrement par l'appelant (ASSISTANTE-202) ----------------
+    GardeFou(
+        nom="Après le refus de l'appelant, plus un octet d'audio",
+        fichier="api/app/voice/enregistrement.py",
+        avant="        if not self._demarre or self._refus is not None or not pcm16 or self._file is None:",
+        apres="        if not self._demarre or not pcm16 or self._file is None:  # mutation",
+        tests=["test_refus_enregistrement.py"],
+        k="refus or arrete or pipecat or vide",
+        panne="l'assistante dirait « la suite n'est plus enregistrée » et l'audio continuerait "
+              "d'être écrit : une voix gardée contre la volonté exprimée de l'appelant",
+    ),
+    GardeFou(
+        nom="Le refus est appliqué par le serveur, pas seulement annoncé",
+        fichier="api/app/llm.py",
+        avant="        return await _refuser_l_enregistrement(call_id)",
+        apres="        return json.dumps({\"status\": \"recording_stopped\", \"consigne\": PHRASE_REFUS})  # mutation",
+        tests=["test_refus_enregistrement.py"],
+        k="run_tool or serveur",
+        panne="le modèle dirait que l'enregistrement est arrêté sans que rien ne l'arrête",
+    ),
+    GardeFou(
+        nom="Un arrêt qui n'a pas eu lieu n'est jamais annoncé",
+        fichier="api/app/llm.py",
+        avant='    if arret["statut"] == "arrete":',
+        apres="    if True:  # mutation",
+        tests=["test_refus_enregistrement.py"],
+        k="pas_enregistre or impossible",
+        panne="un appel qui n'était pas enregistré ferait dire « la suite n'est plus "
+              "enregistrée » : l'appelant croirait que le début l'a été",
+    ),
+    GardeFou(
+        nom="Le tampon d'avant le refus est écrit avant l'arrêt (Pipecat)",
+        fichier="api/app/voice/enregistrement.py",
+        avant="                for _ in range(3):",
+        apres="                for _ in range(0):  # mutation",
+        tests=["test_refus_enregistrement.py"],
+        k="pipecat or tache",
+        panne="la phrase du refus et les secondes qui la précèdent, entendues avec la "
+              "mention, disparaîtraient de l'enregistrement",
+    ),
     GardeFou(
         nom="La voix ne survit jamais à sa transcription",
         fichier="api/app/rgpd.py",

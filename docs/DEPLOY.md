@@ -218,9 +218,10 @@ la rend **rouge**. Deux réponses :
    vérifiée dans le code. `test_audit_dependances.py` rougit dès que le paquet monte : le
    bloc est alors à revoir.
 
-Depuis le 27/10/2026 (ASSISTANTE-179), **aucune exception** : la montée de Pipecat en 1.14
-a emporté les trois blocs d'ASSISTANTE-177 (`nltk`, le runner de `pipecat-ai`, `pillow`
-12.3). Ils restent lisibles dans l'historique git du fichier.
+Une seule exception depuis le 22/12/2026 : Pillow 13.0.0 (CVE-2026-137940, `ImageMath`, que
+rien n'appelle), sans version corrigée à cette date. Elle part avec la prochaine version de
+Pillow. Les trois blocs d'ASSISTANTE-177, emportés par Pipecat 1.14 (ASSISTANTE-179), restent
+lisibles dans l'historique git du fichier.
 
 ## Sauvegardes
 
