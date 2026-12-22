@@ -77,14 +77,47 @@ class TestLaRegle:
     def test_les_autres_facons_de_recapituler(self, recap):
         assert accord.donne(_dit(("A", recap), ("C", "Yes, oui")), DEUX_A_VINGT)
 
-    def test_apres_un_refus_et_un_nouvel_echange_on_n_insiste_pas(self):
+    def test_apres_un_refus_et_une_nouvelle_question_on_n_insiste_pas(self):
         """Un récapitulatif dit d'une façon que la règle ne reconnaît pas ne doit pas faire
         tourner le client en rond."""
-        refus = {"role": "tool", "content": json.dumps({"error": accord.MANQUANT})}  # accents échappés, comme Pipecat peut le faire
-        assert not accord.donne([*APPEL_308, refus], DEUX_A_VINGT)
-        assert not accord.donne([*APPEL_308, refus, *_dit(("C", "euh"))], DEUX_A_VINGT)
-        assert accord.donne([*APPEL_308, refus, *_dit(("A", "On part là-dessus ?"), ("C", "Oui"))],
+        # json.dumps échappe les accents, comme Pipecat peut le faire.
+        refus = {"role": "tool", "content": json.dumps({"error": accord.refus(DEUX_A_VINGT)})}
+        debut = [*APPEL_308, refus]
+        assert not accord.donne(debut, DEUX_A_VINGT)
+        assert not accord.donne(debut + _dit(("C", "euh")), DEUX_A_VINGT)
+        # « Je vérifie » n'est pas une question : « d'accord » n'y répond pas.
+        assert not accord.donne(debut + _dit(("A", "tout de suite."), ("C", "D'accord")), DEUX_A_VINGT)
+        fin = debut + _dit(("A", "On part là-dessus ?"), ("C", "Oui"))
+        assert accord.donne(fin, DEUX_A_VINGT)
+        assert not accord.donne(fin, {**DEUX_A_VINGT, "time": "21:00"})   # une autre demande
+
+    @pytest.mark.parametrize("oui", ["Oui.", "ok", "Ouais, c'est parti"])
+    def test_des_questions_separees_ne_valent_pas_un_recapitulatif(self, oui):
+        tours = _dit(("A", "On réserve à partir de midi, pour cinq ?"), ("C", oui),
+                     ("A", "C'est au nom de Durand ?"), ("C", oui))
+        assert not accord.donne(tours, CINQ_A_MIDI)
+
+    def test_un_recapitulatif_coupe_par_une_phrase_du_client(self):
+        tours = _dit(("A", "Je récapitule : Wiem, jeudi vingt heures,"), ("C", "Oui, c'est ça."),
+                     ("A", "pour deux personnes, c'est bien ça ?"), ("C", "Oui."))
+        assert accord.donne(tours, DEUX_A_VINGT)
+
+    def test_une_correction_confirmee_ne_fait_pas_tout_redire(self):
+        quatre = ("A", "Je récapitule : Wiem, jeudi, vingt heures, quatre personnes, c'est bien ça ?")
+        tours = _dit(quatre, ("C", "Non, on sera deux"),
+                     ("A", "Très bien, deux personnes au lieu de quatre, c'est bien ça ?"), ("C", "Oui."))
+        assert accord.donne(tours, DEUX_A_VINGT)
+        assert not accord.donne(tours[:2], DEUX_A_VINGT)
+
+    def test_la_question_courte_que_le_prompt_recommande(self):
+        assert accord.donne(_dit(("A", "Jeudi, toujours vingt heures pour deux ?"), ("C", "Oui")),
                             DEUX_A_VINGT)
+
+    def test_un_autre_jour_que_celui_du_recapitulatif_est_refuse(self):
+        tours = _dit(RECAP_308, ("C", "Non, plutôt vendredi"))
+        vendredi = {**DEUX_A_VINGT, "date": "2030-03-08"}
+        assert not accord.donne(tours, vendredi)
+        assert accord.donne(tours + _dit(("A", "Vendredi, c'est bien ça ?"), ("C", "Oui")), vendredi)
 
 
 class TestLeServeur:
@@ -93,7 +126,7 @@ class TestLeServeur:
             resto, "create_reservation", dict(CINQ_A_MIDI), APPELANT, echanges=tours)))
 
     def test_il_refuse_et_n_ecrit_rien(self, resto):
-        assert self._creer(resto, APPEL_305)["error"] == accord.MANQUANT
+        assert self._creer(resto, APPEL_305)["error"] == accord.refus(CINQ_A_MIDI)
         assert reservations.list_reservations(resto.id) == []
 
     def test_il_enregistre_apres_l_accord(self, resto):
@@ -122,8 +155,8 @@ class TestLesDeuxMoteurs:
                 "create_reservation", dict(CINQ_A_MIDI), "cinq à midi"))
 
         entendre(APPEL_305)
-        assert asyncio.run(creer())["error"] == accord.MANQUANT
-        assert asyncio.run(creer())["error"] == accord.MANQUANT      # sans nouvel échange, encore non
+        assert asyncio.run(creer())["error"] == accord.refus(CINQ_A_MIDI)
+        assert asyncio.run(creer())["error"] == accord.refus(CINQ_A_MIDI)      # sans nouvel échange, encore non
         assert reservations.list_reservations(resto.id) == []
         entendre(_dit(("A", "On part là-dessus ?"), ("C", "Oui")))
         assert asyncio.run(creer())["status"] == "confirmed"
@@ -138,6 +171,26 @@ class TestLesDeuxMoteurs:
         assert [t["role"] for t in tours[-3:]] == ["user", "tool", "user"]
         assert tours[-1]["content"] == "Oui" and tours[0] == APPEL_308[0]
         assert bot.echanges_de_la_conversation(None) is None
+
+
+    def test_la_reprise_d_une_annonce_pose_la_question_au_lieu_de_perdre_la_table(self, resto):
+        """La voix annonce seule « c'est enregistré », sans récapitulatif reconnu : le serveur
+        refuse la table, mais ne dit pas au client de rappeler. Il lui pose la question."""
+        appel = live.Appel(None, None, "MZ", "CA-reprise", resto, APPELANT, None, "PROMPT")
+        dits = []
+
+        async def dire(texte):
+            dits.append(texte)
+
+        async def raisonner(durees=None):
+            await appel._executer("create_reservation", dict(CINQ_A_MIDI), "cinq à midi")
+            return "peu importe"
+
+        appel._dire, appel._raisonner = dire, raisonner
+        appel.fragments = [{"role": "user", "texte": "cinq à midi", "debut": 0, "fin": 900}]
+        asyncio.run(appel._enregistrer_apres_reprise({}))
+        assert dits == ["Je récapitule : Durand, mardi 5 mars, midi, 5 personnes, c'est bien ça ?"]
+        assert reservations.list_reservations(resto.id) == []
 
 
 class TestMoinsDeRelances:

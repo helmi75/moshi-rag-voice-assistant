@@ -460,7 +460,7 @@ class Appel:
         self.delegations: list[dict] = []    # ce que le cerveau a rendu, travail par travail
         self.reservations: list = []
         # Où en était l'échange quand le serveur a refusé une table faute d'accord du client.
-        self._refus_d_accord: Optional[int] = None
+        self._refus_d_accord: Optional[tuple[int, str]] = None
         self.secondes_voix: Optional[float] = None
         self.jetons = {"generations": 0, "jetons_entree": 0, "jetons_cache": 0, "jetons_sortie": 0}
         self.raccroche_par_nous = False
@@ -779,8 +779,13 @@ class Appel:
         self._outils_en_cours.discard(asyncio.current_task())
         # `expliquee` couvre aussi la réservation RETROUVÉE : la voix parlait d'une table
         # qui existait déjà, et c'est vrai.
-        await self._dire(_C_EST_BIEN_NOTE if annonce.expliquee(self.outils_appeles)
-                         else _PAS_PU_ENREGISTRER)
+        if annonce.expliquee(self.outils_appeles):
+            await self._dire(_C_EST_BIEN_NOTE)
+            return
+        # Refusée faute de récapitulatif reconnu : poser la question, pas « rappelez ».
+        refusee = next((o for o in reversed(self.outils_appeles[deja:])
+                        if o["nom"] == "create_reservation" and accord.est_un_refus(o["resultat"])), None)
+        await self._dire(accord.question(refusee["arguments"]) if refusee else _PAS_PU_ENREGISTRER)
 
     async def _dire(self, texte: str) -> None:
         await self.session.send(_evenement("session.commentary.append", delegation_id=None,
@@ -919,8 +924,8 @@ class Appel:
             resultat = f"Erreur outil {nom}: {exc}"
         self.outils_appeles.append({"nom": nom, "arguments": arguments, "resultat": resultat})
         if nom == "create_reservation":
-            if accord.MANQUANT in str(resultat):
-                self._refus_d_accord = len(self.fragments)
+            if accord.est_un_refus(resultat):
+                self._refus_d_accord = (len(self.fragments), str(resultat))
                 logger.info(f"[gpt-live] appel {self.call_sid} : table refusée, le client n'a pas "
                             "encore répondu à un récapitulatif")
             try:
@@ -931,15 +936,13 @@ class Appel:
                 pass
         return resultat
 
-    def _echanges(self) -> Optional[list[dict]]:
-        """L'échange pour `accord.donne`. Après un refus, une phrase de l'assistante PUIS une
-        du client valent réponse (None : plus de vérification) ; dans cet ordre, un mot du
-        client transcrit en retard ne compte pas."""
-        if self._refus_d_accord is not None:
-            roles = [f["role"] for f in self.fragments[self._refus_d_accord:]]
-            if "assistant" in roles and "user" in roles[roles.index("assistant"):]:
-                return None
-        return self.transcription()
+    def _echanges(self) -> list[dict]:
+        """L'échange pour `accord.donne`, le dernier refus d'accord à la place où il est tombé."""
+        if self._refus_d_accord is None:
+            return self.transcription()
+        ou, resultat = self._refus_d_accord
+        return [*self.transcription(self.fragments[:ou]), {"role": "tool", "content": resultat},
+                *self.transcription(self.fragments[ou:])]
 
     def _noter_jetons(self, usage) -> None:
         if not isinstance(usage, dict):
@@ -1004,10 +1007,10 @@ class Appel:
                 self.enregistreur.ecrire(piste, ulaw.decoder(bytes(tampon)))
                 tampon.clear()
 
-    def tours(self) -> list[dict]:
+    def tours(self, fragments: Optional[list[dict]] = None) -> list[dict]:
         """Les fragments regroupés en tours : même locuteur, moins de 0,8 s d'écart."""
         tours: list[dict] = []
-        for f in self.fragments:
+        for f in self.fragments if fragments is None else fragments:
             dernier = tours[-1] if tours else None
             proche = (dernier is not None and dernier["role"] == f["role"]
                       and (f["debut"] is None or dernier["fin"] is None
@@ -1019,9 +1022,9 @@ class Appel:
                 tours.append(dict(f))
         return tours
 
-    def transcription(self) -> list[dict]:
+    def transcription(self, fragments: Optional[list[dict]] = None) -> list[dict]:
         return [{"role": t["role"], "content": " ".join(t["texte"].split())}
-                for t in self.tours() if t["texte"].strip()]
+                for t in self.tours(fragments) if t["texte"].strip()]
 
     def blancs_ms(self) -> list[int]:
         """Le silence entre la fin d'une phrase du client et le début de la réponse, tour

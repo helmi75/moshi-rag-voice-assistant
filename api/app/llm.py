@@ -967,7 +967,7 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
     # Appel 305, le 22/12/2026 : table créée avant le récapitulatif, client qui annule, et
     # une réservation bien réelle qu'on lui a dite inexistante (ASSISTANTE-206).
     if not accord.donne(echanges, tool_input):
-        return _refus(accord.MANQUANT)
+        return _refus(accord.refus(tool_input))
     # Appel masqué : le numéro dicté va dans les NOTES, jamais dans le téléphone de la
     # réservation — c'est ce champ-là qui ouvre la modification (#33), et le modèle ne
     # le fournit pas. Les notes, elles, sont lues par le restaurant qui doit rappeler.

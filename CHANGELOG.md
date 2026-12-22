@@ -10,10 +10,10 @@
 ## Non publiée — Aucune table sans l'accord du client, moins de relances (22/12/2026, ASSISTANTE-206)
 
 ### Corrigé
-- Le serveur refuse `create_reservation` tant qu'un récapitulatif (cette heure, ce nombre de
-  personnes) n'a pas été dit puis suivi d'une réponse du client (`accord.py`). Appel 305 :
+- Le serveur refuse `create_reservation` tant qu'un récapitulatif (ce jour, cette heure, ce
+  nombre de personnes) n'a pas été dit puis suivi d'une réponse du client (`accord.py`). Appel 305 :
   table créée et SMS parti avant le récapitulatif, client qui annule, et l'assistante qui
-  répond « aucune table n'a été réservée ». Après un refus et un nouvel échange, on n'insiste
+  répond « aucune table n'a été réservée ». Après un refus et une nouvelle question, on n'insiste
   pas : un récapitulatif mal reconnu ne fait pas tourner le client en rond. Les deux moteurs
   sont couverts ; le SMS ne l'est pas. Un garde-fou de mutation.
 
