@@ -30,7 +30,7 @@
     <button type="button" class="secondary" id="reculer-{{ c.id }}" hx-post="{{ base }}/{{ c.id }}/etape"
             hx-vals='{"de": "{{ col.etape }}", "vers": "{{ col.precedente[0] }}"}'
             hx-target="#tableau" hx-swap="outerHTML" hx-sync="#tableau:replace"
-            aria-label="{{ col.precedente[1] }} : commande {{ c.numero }}">{{ col.precedente[1] }}</button>
+            aria-label="Remettre la commande {{ c.numero }} dans « {{ col.precedente[1] }} »">← {{ col.precedente[1] }}</button>
     {% endif %}
     {% if col.suivante %}
     <button type="button" class="secondary" id="annuler-{{ c.id }}" hx-post="{{ base }}/{{ c.id }}/annuler"

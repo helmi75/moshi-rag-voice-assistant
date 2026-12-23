@@ -41,6 +41,24 @@ class GardeFou:
 
 GARDE_FOUS = [
     GardeFou(
+        nom="Écran des commandes : deux tablettes ne font avancer qu'une fois",
+        fichier="api/app/commandes.py",
+        avant='               WHERE id = ? AND tenant_id = ? AND statut = ? AND cancelled_at IS NULL""",',
+        apres='               WHERE id = ? AND tenant_id = ? AND ? != \'\' AND cancelled_at IS NULL""",',
+        tests=["test_ecran_commandes.py"],
+        k="seconde_tablette",
+        panne="une commande encore au four passerait en « Terminée »",
+    ),
+    GardeFou(
+        nom="Écran des commandes : une commande ne bouge que dans son établissement",
+        fichier="api/app/commandes.py",
+        avant='            "UPDATE commandes SET cancelled_at = ? WHERE id = ? AND tenant_id = ? "',
+        apres='            "UPDATE commandes SET cancelled_at = ? WHERE id = ? AND ? > 0 "',
+        tests=["test_ecran_commandes.py"],
+        k="voisin",
+        panne="un restaurateur annulerait la commande d'un autre par son numéro",
+    ),
+    GardeFou(
         nom="Commandes : le prix vient de la carte",
         fichier="api/app/carte.py",
         avant='            "prix": article["prix"] + sum(o["supplement"] for o in options),',

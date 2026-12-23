@@ -936,8 +936,9 @@ tr.annulee strong { text-decoration: line-through; }
 .commande { padding: .9rem 1rem; margin: 0 0 .8rem; border-left: 5px solid transparent; }
 .commande-urgente { border-left-color: var(--app-bad); }
 .commande.en-main { opacity: .5; }
-.commande header { all: unset; display: flex; align-items: baseline; gap: .55rem; margin-bottom: .3rem; }
-.commande header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 1.05rem; }
+/* Le nom a sa ligne : à côté de l'heure, « Durand » se coupait en deux sur une tablette. */
+.commande header { all: unset; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin-bottom: .3rem; }
+.commande header strong { order: 1; flex: 1 0 100%; overflow-wrap: anywhere; font-size: 1.1rem; }
 .commande-numero { color: var(--app-muted); font-size: .85rem; white-space: nowrap; }
 .commande-heure { font-size: 1.25rem; font-weight: 640; font-variant-numeric: tabular-nums; }
 .commande ul { list-style: none; padding: 0; margin: .6rem 0; }

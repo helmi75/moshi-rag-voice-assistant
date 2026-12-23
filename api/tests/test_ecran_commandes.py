@@ -89,7 +89,7 @@ class TestPage:
         page = client.post(_url(tenant, f"/{c['id']}/etape"), data={"de": N, "vers": P}).text
         assert "Durand" not in _colonne(page, N) and ">Terminer<" in _colonne(page, P)
         page = client.post(_url(tenant, f"/{c['id']}/etape"), data={"de": P, "vers": T}).text
-        assert "Durand" in _colonne(page, T) and ">Remettre en préparation<" in _colonne(page, T)
+        assert "Durand" in _colonne(page, T) and ">← En préparation<" in _colonne(page, T)
 
     def test_un_conflit_rend_le_tableau_a_jour(self, resto):  # noqa: F811
         c = _commander(resto[0])["id"]

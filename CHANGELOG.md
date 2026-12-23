@@ -7,6 +7,18 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — L'écran des commandes (23/12/2026, ASSISTANTE-209)
+
+### Ajouté
+- Page **« Commandes »**, pour une tablette en cuisine : Nouvelles, En préparation, Terminées.
+  Un gros bouton fait avancer une commande, on peut aussi la glisser à la souris, revenir en
+  arrière ou l'annuler. L'urgence est écrite : « À lancer maintenant », « En retard de 5 min ».
+- Son à chaque nouvelle commande, plein écran, écran gardé allumé.
+- **Bandeau quand l'écran n'est plus à jour** (connexion perdue ou session expirée) : figé sans
+  le dire, il ferait rater des commandes.
+- « Suspendre les commandes » pour un coup de feu.
+- Deux tablettes à la fois : une commande déjà déplacée ailleurs n'avance pas deux fois.
+
 ## Non publiée — La carte à emporter (23/12/2026, ASSISTANTE-208)
 
 Premier de trois lots « Commandes à emporter » (ASSISTANTE-207) : la carte et les réglages.

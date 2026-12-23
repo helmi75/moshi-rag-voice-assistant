@@ -12,12 +12,12 @@ from . import deps
 
 router = APIRouter()
 
-# étape, titre de la colonne, (étape suivante, bouton), (étape précédente, bouton)
+# étape, titre de la colonne, (étape suivante, bouton), (étape précédente, son nom)
 COLONNES = (
     (commandes.NOUVELLE, "Nouvelles", (commandes.EN_PREPARATION, "Commencer"), None),
     (commandes.EN_PREPARATION, "En préparation", (commandes.TERMINEE, "Terminer"),
-     (commandes.NOUVELLE, "Remettre en nouvelles")),
-    (commandes.TERMINEE, "Terminées", None, (commandes.EN_PREPARATION, "Remettre en préparation")),
+     (commandes.NOUVELLE, "Nouvelles")),
+    (commandes.TERMINEE, "Terminées", None, (commandes.EN_PREPARATION, "En préparation")),
 )
 
 
