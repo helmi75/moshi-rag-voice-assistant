@@ -17,7 +17,7 @@ from typing import Optional
 
 from loguru import logger
 
-from .. import llm, renvoi, taches, twilio_region
+from .. import a_emporter, db, llm, renvoi, taches, twilio_region
 from ..tenants import Tenant
 from .rattrapage import PARDON, pardon
 
@@ -476,8 +476,8 @@ def llm_extra_body() -> dict:
     return {"extra_body": {"reasoning": {"max_tokens": 0}}}
 
 
-def build_function_schemas():
-    """Convertit llm.TOOLS (schéma neutre) en FunctionSchema Pipecat."""
+def build_function_schemas(tenant: Optional[Tenant] = None):
+    """Convertit les outils de l'établissement (schéma neutre) en FunctionSchema Pipecat."""
     from pipecat.adapters.schemas.function_schema import FunctionSchema
 
     return [
@@ -487,7 +487,7 @@ def build_function_schemas():
             properties=tool["input_schema"]["properties"],
             required=tool["input_schema"]["required"],
         )
-        for tool in llm.TOOLS
+        for tool in llm.outils_pour(tenant)
     ]
 
 
@@ -681,12 +681,13 @@ async def run_bot(
             logger.warning(f"nom du dernier passage introuvable (sans conséquence): {exc}")
     prompt_systeme = llm.build_system_prompt(
         tenant, appelant=nom_connu, numero_masque=not (caller_number or "").strip(),
-        demonstration=demonstration)
+        demonstration=demonstration,
+        carte=await db.hors_boucle(a_emporter.carte_du_prompt, tenant))
 
     # Journal des appels : collecte les réservations créées pendant CET appel.
     created_reservations: list[int | str] = []
     tool_handler = make_tool_handler(tenant, created_reservations, caller_number, call_id)
-    for tool in llm.TOOLS:
+    for tool in llm.outils_pour(tenant):
         llm_service.register_function(tool["name"], tool_handler)
 
     # Warmup LLM (audit latence : 1er tour mesuré à 4,5 s contre 0,5 s ensuite —
@@ -719,7 +720,7 @@ async def run_bot(
     messages += amorce_assistante(tenant)
     context = LLMContext(
         messages=messages,
-        tools=build_function_schemas(),
+        tools=build_function_schemas(tenant),
     )
     # Relance douce si le client reste muet après une réponse (comble le « blanc »).
     idle_timeout = float(os.getenv("USER_IDLE_TIMEOUT", "8"))

@@ -67,9 +67,9 @@ class TestCeQueMontreLEcran:
             conn.execute("UPDATE commandes SET terminee_at = ?, cancelled_at = CASE WHEN id = ? THEN ? END "
                          "WHERE id IN (?, ?)", (horloge.il_y_a(1), annulee, horloge.il_y_a(1), finie, annulee))
         _commander(resto[0], jour=hier - timedelta(days=1))
-        _commander(resto[0], jour=hier + timedelta(days=2))
+        apres_minuit = _commander(resto[0], jour=hier + timedelta(days=2))["id"]
         jour = _commander(resto[0])["id"]
-        assert [c["id"] for c in commandes.a_l_ecran(t)] == [en_cours, jour]
+        assert [c["id"] for c in commandes.a_l_ecran(t)] == [en_cours, jour, apres_minuit]
 
     @pytest.mark.parametrize("statut,heure,attendu", [
         (N, "20:30", None), (N, "20:20", "À lancer maintenant"), (N, "19:55", "En retard de 5 min"),

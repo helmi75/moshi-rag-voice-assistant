@@ -41,6 +41,51 @@ class GardeFou:
 
 GARDE_FOUS = [
     GardeFou(
+        nom="Commande au téléphone : après un refus, la question doit redire le total",
+        fichier="api/app/accord.py",
+        avant='or dits.nombre_dit(propos, demande["total"])):',
+        apres='or True):',
+        tests=["test_commande_vocale.py"],
+        k="une_question_suffit",
+        panne="« Autre chose ? », « Non merci » enverrait une commande en cuisine",
+    ),
+    GardeFou(
+        nom="Commande au téléphone : pas sans l'accord du client",
+        fichier="api/app/a_emporter.py",
+        avant='    if not accord.donne(echanges, demande):',
+        apres='    if False and not accord.donne(echanges, demande):',
+        tests=["test_commande_vocale.py"],
+        k="sans_recapitulatif",
+        panne="une commande partirait en cuisine sans que le client l'ait confirmée",
+    ),
+    GardeFou(
+        nom="Commande au téléphone : l'accord porte sur le total ET l'heure",
+        fichier="api/app/accord.py",
+        avant='    return (dits.total_dit(total, demande["total"]) and dits.heure_dite(heure, demande["time"])',
+        apres='    return ((dits.total_dit(total, demande["total"]) or dits.heure_dite(heure, demande["time"]))',
+        tests=["test_commande_vocale.py"],
+        k="porte_le_total",
+        panne="le client dirait oui à un autre montant que celui enregistré",
+    ),
+    GardeFou(
+        nom="Commande au téléphone : refusée si l'option est éteinte",
+        fichier="api/app/a_emporter.py",
+        avant='    if not tenant.commandes_actives:\n        return _refus(',
+        apres='    if False and not tenant.commandes_actives:\n        return _refus(',
+        tests=["test_commande_vocale.py"],
+        k="refuse_quand_meme",
+        panne="une commande arriverait chez un restaurant qui n'a pas d'écran",
+    ),
+    GardeFou(
+        nom="Commande au téléphone : la suspension vaut pour l'appel en cours",
+        fichier="api/app/a_emporter.py",
+        avant='    tenant = await db.hors_boucle(fiches.get_by_id, tenant.id) or tenant\n',
+        apres='',
+        tests=["test_commande_vocale.py"],
+        k="suspendre_vaut",
+        panne="la cuisine recevrait encore des commandes après les avoir suspendues",
+    ),
+    GardeFou(
         nom="Écran des commandes : deux tablettes ne font avancer qu'une fois",
         fichier="api/app/commandes.py",
         avant='               WHERE id = ? AND tenant_id = ? AND statut = ? AND cancelled_at IS NULL""",',
@@ -1312,8 +1357,8 @@ GARDE_FOUS = [
     GardeFou(
         nom="Une réservation réellement créée n'est jamais signalée comme annoncée à tort",
         fichier="api/app/annonce.py",
-        avant="            return True",
-        apres="            return False  # mutation",
+        avant='            faite, annulee = True, nom == "cancel_order"',
+        apres='            faite, annulee = False, nom == "cancel_order"',
         tests=["test_annonce.py", "test_live.py"],
         k="explique_l_annonce or reellement_creee",
         panne="chaque réservation prise par GPT-Live serait marquée « À vérifier » et vaudrait un "

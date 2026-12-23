@@ -14,6 +14,7 @@ from ..voice import voices
 # `status` ∈ {in_progress, completed, failed} et `reservation_id` renseigné ou non.
 OUTCOMES = {
     "reservation": ("Réservation", "chip-good", "dot-good"),
+    "commande": ("Commande", "chip-good", "dot-good"),
     "failed": ("Échec", "chip-bad", "dot-bad"),
     "unfinished": ("Inachevé", "chip-warn", "dot-warn"),
     "info": ("Renseignement", "chip", "dot"),
@@ -44,6 +45,8 @@ def outcome_key(call: dict) -> str:
         return "failed"
     if call.get("reservation_id") or call.get("reservation_externe"):
         return "reservation"
+    if call.get("a_commande"):
+        return "commande"
     if annonce_sans_trace(call):
         return "a_verifier"
     if not call.get("ended_at"):

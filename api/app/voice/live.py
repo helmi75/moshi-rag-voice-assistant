@@ -43,7 +43,7 @@ from loguru import logger
 from starlette.websockets import WebSocketDisconnect
 from websockets.asyncio.client import connect as _connexion
 
-from .. import accord, annonce, llm, rgpd
+from .. import a_emporter, accord, annonce, db, llm, rgpd
 from ..tenants import Tenant
 from . import ulaw
 
@@ -91,6 +91,8 @@ _PAS_PU_ENREGISTRER = ("Excusez-moi, je n'ai pas pu l'enregistrer. Pouvez-vous r
 _FAIT = {"create_reservation": "la réservation est enregistrée",
          "modify_reservation": "la réservation est modifiée",
          "cancel_reservation": "la réservation est annulée",
+         "create_order": "la commande est enregistrée",
+         "cancel_order": "la commande est annulée",
          "take_message": "le message est pris et sera transmis au restaurant",
          # ASSISTANTE-202 : l'audio est arrêté, le client doit l'entendre même si le cerveau
          # n'a pas rendu sa phrase.
@@ -317,15 +319,29 @@ suite. ») : l'assistante vient de la dire, elle la redirait.
 """
 
 
-def outils(numero_connu: bool = True) -> list[dict]:
-    """`llm.TOOLS` au format des fonctions de l'API Responses.
+# Ajoutées seulement si l'établissement prend des commandes à emporter (ASSISTANTE-210).
+_COMMANDES_VOIX = """Une commande à emporter se délègue aussi : la vérifier, l'enregistrer, l'annuler. Ne dis
+jamais un prix de plat, un total ou une heure de retrait que la délégation n'a pas rendu ou
+que la carte ne porte pas. Son récapitulatif se dit en entier, avec le total et l'heure.
+"""
+_COMMANDES_ARRIERE = """Commande à emporter : après check_order, rends son `recapitulatif` MOT POUR MOT, et rien
+d'autre. Si le client vient d'y répondre oui, appelle create_order, sans rappeler check_order.
+"""
+
+
+def _prend_des_commandes(tenant: Optional[Tenant]) -> bool:
+    return tenant is not None and tenant.commandes_actives
+
+
+def outils(numero_connu: bool = True, tenant: Optional[Tenant] = None) -> list[dict]:
+    """`llm.outils_pour` au format des fonctions de l'API Responses.
 
     Quand le numéro de l'appelant est connu, le champ `callback_number` est retiré : le
     serveur l'ajoute lui-même (`llm.run_tool`). Laissé là, le modèle d'arrière-plan le
     croyait à remplir et réclamait « le numéro où vous rappeler » au lieu d'enregistrer
     la table (essai du 04/10/2026)."""
     fonctions = []
-    for outil in llm.TOOLS:
+    for outil in llm.outils_pour(tenant):
         schema = outil["input_schema"]
         if numero_connu and "callback_number" in schema.get("properties", {}):
             schema = {**schema, "properties": {
@@ -346,18 +362,22 @@ def configuration(tenant: Tenant, prompt_systeme: str, numero_connu: bool = True
     téléphone, et le modèle d'arrière-plan avec nos outils."""
     return {
         "model": MODELE,
-        "instructions": prompt_systeme + _CONSIGNES_VOIX,
+        "instructions": (prompt_systeme + _CONSIGNES_VOIX
+                         + (_COMMANDES_VOIX if _prend_des_commandes(tenant) else "")),
         "audio": {"format": {"type": "audio/pcmu", "rate": 8000},
                   "output": {"voice": voix()}},
-        "delegation": delegation(prompt_systeme, numero_connu),
+        "delegation": delegation(prompt_systeme, numero_connu, tenant),
     }
 
 
-def consignes_du_cerveau(prompt_systeme: str, numero_connu: bool = True) -> str:
-    return prompt_systeme + _CONSIGNES_ARRIERE + (_NUMERO_CONNU if numero_connu else "")
+def consignes_du_cerveau(prompt_systeme: str, numero_connu: bool = True,
+                         tenant: Optional[Tenant] = None) -> str:
+    return (prompt_systeme + _CONSIGNES_ARRIERE + (_NUMERO_CONNU if numero_connu else "")
+            + (_COMMANDES_ARRIERE if _prend_des_commandes(tenant) else ""))
 
 
-def delegation(prompt_systeme: str, numero_connu: bool = True) -> dict:
+def delegation(prompt_systeme: str, numero_connu: bool = True,
+               tenant: Optional[Tenant] = None) -> dict:
     """À qui GPT-Live confie le travail. Par défaut à nous (`client`) : c'est alors
     `Appel._travail_delegue` qui fait raisonner notre modèle. Avec `GPT_LIVE_MODELE`, à
     un modèle hébergé par OpenAI, qui reçoit nos consignes et nos outils."""
@@ -365,8 +385,8 @@ def delegation(prompt_systeme: str, numero_connu: bool = True) -> dict:
         return {"type": "client"}
     return {"type": "responses", "responses": {
         "model": modele_openai(),
-        "instructions": consignes_du_cerveau(prompt_systeme, numero_connu),
-        "tools": outils(numero_connu), "tool_choice": "auto", "parallel_tool_calls": False}}
+        "instructions": consignes_du_cerveau(prompt_systeme, numero_connu, tenant),
+        "tools": outils(numero_connu, tenant), "tool_choice": "auto", "parallel_tool_calls": False}}
 
 
 def accueil(tenant: Tenant) -> str:
@@ -389,7 +409,8 @@ async def preparer(tenant: Tenant, caller_number: Optional[str],
             logger.warning(f"[gpt-live] nom du dernier passage introuvable (sans conséquence): {exc}")
     return tenant, llm.build_system_prompt(
         tenant, appelant=nom_connu, numero_masque=not (caller_number or "").strip(),
-        demonstration=demonstration)
+        demonstration=demonstration,
+        carte=await db.hors_boucle(a_emporter.carte_du_prompt, tenant))
 
 
 # ---- La session -----------------------------------------------------------------------
@@ -447,7 +468,7 @@ class Appel:
 
     def __init__(self, twilio, session, stream_sid: str, call_sid: Optional[str], tenant: Tenant,
                  caller_number: Optional[str], call_id: Optional[int], prompt_systeme: str = ""):
-        self.consignes_du_cerveau = consignes_du_cerveau(prompt_systeme, bool(caller_number))
+        self.consignes_du_cerveau = consignes_du_cerveau(prompt_systeme, bool(caller_number), tenant)
         self.twilio = twilio
         self.session = session
         self.stream_sid = stream_sid
@@ -711,11 +732,20 @@ class Appel:
             return None
         if any(d["dementi"] for d in self.delegations):
             # Deuxième fois dans le même appel : on ne tourne pas en rond avec le client.
-            return ("La réservation n'a pas pu être enregistrée. Dis-le simplement au client, sans "
+            return (f"{self._quoi} n'a pas pu être enregistrée. Dis-le simplement au client, sans "
                     "inventer de raison, et propose-lui de rappeler dans quelques minutes.")
-        return ("Rien n'a été enregistré : la réservation n'existe pas encore. Ne dis surtout pas "
+        return (f"Rien n'a été enregistré : {self._quoi[0].lower() + self._quoi[1:]} n'existe pas encore. Ne dis surtout pas "
                 "qu'elle est faite. Dis au client que tu l'enregistres maintenant, et confie de "
                 "nouveau ce travail.")
+
+    @property
+    def _quoi(self) -> str:
+        """Ce que le client attend, quand on ne sait pas laquelle des deux il a demandée."""
+        return "La réservation ou la commande" if _prend_des_commandes(self.tenant) else "La réservation"
+
+    def _constat_commande(self) -> str:
+        return (" Pour une commande à emporter confirmée, appelle create_order."
+                if _prend_des_commandes(self.tenant) else "")
 
     def _annonce_a_reprendre(self, tours: list[dict]) -> Optional[str]:
         """La phrase FINIE par laquelle la voix vient d'annoncer un enregistrement que rien
@@ -784,8 +814,15 @@ class Appel:
             return
         # Refusée faute de récapitulatif reconnu : poser la question, pas « rappelez ».
         refusee = next((o for o in reversed(self.outils_appeles[deja:])
-                        if o["nom"] == "create_reservation" and accord.est_un_refus(o["resultat"])), None)
-        await self._dire(accord.question(refusee["arguments"]) if refusee else _PAS_PU_ENREGISTRER)
+                        if o["nom"] in ("create_reservation", "create_order")
+                        and accord.est_un_refus(o["resultat"])), None)
+        if refusee is None:
+            await self._dire(_PAS_PU_ENREGISTRER)
+        elif refusee["nom"] == "create_order":
+            # Le total est celui du serveur : lui seul sait écrire ce récapitulatif.
+            await self._dire(json.loads(refusee["resultat"])["recapitulatif"])
+        else:
+            await self._dire(accord.question(refusee["arguments"]))
 
     async def _dire(self, texte: str) -> None:
         await self.session.send(_evenement("session.commentary.append", delegation_id=None,
@@ -817,7 +854,8 @@ class Appel:
         if any(d["dementi"] for d in self.delegations):
             lignes.append("")
             lignes.append("Constat du serveur : RIEN n'est enregistré pour cet appel à cet instant. Si le "
-                          "client a confirmé sa réservation, appelle create_reservation maintenant.")
+                          "client a confirmé sa réservation, appelle create_reservation maintenant."
+                          + self._constat_commande())
         elif self.reprises and not annonce.expliquee(self.outils_appeles):
             # La voix a annoncé seule : une table que le client vient de confirmer, ou une
             # réservation qui existait déjà et dont il demandait des nouvelles.
@@ -825,7 +863,7 @@ class Appel:
             lignes.append("Constat du serveur : l'assistante vient d'annoncer un enregistrement, mais RIEN "
                           "n'est enregistré pour cet appel. Si le client a confirmé une nouvelle "
                           "réservation, appelle create_reservation maintenant ; s'il parlait d'une "
-                          "réservation déjà faite, appelle find_reservation.")
+                          "réservation déjà faite, appelle find_reservation." + self._constat_commande())
         lignes.append("")
         lignes.append("L'assistante vocale te confie la suite : fais ce que le client vient de demander.")
         return "\n".join(lignes)
@@ -872,7 +910,9 @@ class Appel:
             debut = time.monotonic()
             try:
                 reponse = await asyncio.wait_for(client.chat.completions.create(
-                    model=llm.MODEL, max_tokens=400, tools=llm._openai_tools(), messages=messages,
+                    model=llm.MODEL, tools=llm._openai_tools(self.tenant), messages=messages,
+                    # Dix plats avec leurs options dépassent 400 jetons : l'appel d'outil serait coupé.
+                    max_tokens=1000 if _prend_des_commandes(self.tenant) else 400,
                     **extra), timeout=_delai_generation())
             except asyncio.CancelledError:
                 if durees is not None:
@@ -922,11 +962,14 @@ class Appel:
                                           self._echanges() if conversation is not None else None)
         except Exception as exc:
             resultat = f"Erreur outil {nom}: {exc}"
-        self.outils_appeles.append({"nom": nom, "arguments": arguments, "resultat": resultat})
-        if nom == "create_reservation":
+        self.outils_appeles.append({"nom": nom, "arguments": arguments, "resultat": resultat,
+                                    # Le tour en cours : ce qui a été dit avant ne compte plus
+                                    # après une commande annulée puis refusée (`annonce`).
+                                    "tour": max(0, len(self.transcription()) - 1)})
+        if nom in ("create_reservation", "create_order"):
             if accord.est_un_refus(resultat):
                 self._refus_d_accord = (len(self.fragments), str(resultat))
-                logger.info(f"[gpt-live] appel {self.call_sid} : table refusée, le client n'a pas "
+                logger.info(f"[gpt-live] appel {self.call_sid} : {nom} refusé, le client n'a pas "
                             "encore répondu à un récapitulatif")
             try:
                 reference = json.loads(resultat).get("reservation_id")

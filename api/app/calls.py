@@ -439,10 +439,14 @@ def secours_recents(heures: int = 24) -> list[dict]:
 # l'admin et les statistiques comptent la même chose.
 A_RESERVE = "(reservation_id IS NOT NULL OR reservation_externe IS NOT NULL)"
 
+# Une commande à emporter prise pendant l'appel (ASSISTANTE-210), annulée ou non.
+A_COMMANDE = "EXISTS (SELECT 1 FROM commandes c WHERE c.call_id = calls.id)"
+
 OUTCOME_FILTERS = {
     "reservation": A_RESERVE,
     "failed": "status = 'failed'",
-    "info": f"NOT {A_RESERVE} AND status = 'completed'",
+    "commande": A_COMMANDE,
+    "info": f"NOT {A_RESERVE} AND NOT {A_COMMANDE} AND status = 'completed'",
     # Un rappel a été promis à l'appelant. Sans ce filtre, ces appels se noyaient dans
     # « info », au même titre qu'une question d'horaires — et le restaurateur n'avait
     # aucun moyen de savoir qu'on s'était engagé en son nom.
@@ -458,7 +462,7 @@ OUTCOME_FILTERS = {
 
 def list_calls(tenant_id: Optional[int] = None, limit: int = 50, offset: int = 0,
                outcome: Optional[str] = None) -> list[dict]:
-    query = "SELECT * FROM calls"
+    query = f"SELECT *, {A_COMMANDE} AS a_commande FROM calls"  # noqa: S608 — constante
     clauses: list[str] = []
     params: list = []
     if tenant_id is not None:
@@ -488,7 +492,9 @@ def count_calls(tenant_id: Optional[int] = None) -> int:
 
 def get_call(call_id: int) -> Optional[dict]:
     with db.get_conn() as conn:
-        row = conn.execute("SELECT * FROM calls WHERE id = ?", (call_id,)).fetchone()
+        row = conn.execute(
+            f"SELECT *, {A_COMMANDE} AS a_commande FROM calls WHERE id = ?",  # noqa: S608 — constante
+            (call_id,)).fetchone()
     return dict(row) if row else None
 
 

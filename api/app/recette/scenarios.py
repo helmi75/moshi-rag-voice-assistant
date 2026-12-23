@@ -27,6 +27,11 @@ class Scenario:
     langue: str = "fr"
     # Ce que la réservation créée doit porter ; None : aucune réservation ne doit exister.
     attendu: Optional[dict] = field(default=None, hash=False)
+    # Joué chez un établissement qui prend des commandes à emporter (ASSISTANTE-210).
+    a_emporter: bool = False
+    # La commande qui doit exister : {"plats": {nom: quantité}, "total": centimes, "nom"} ;
+    # None : aucune, quel que soit le scénario.
+    commande: Optional[dict] = field(default=None, hash=False)
     # Des mots que l'assistante doit avoir dits (un seul suffit), en minuscules.
     doit_dire: tuple[str, ...] = ()
     # Réglages du client d'essai propres à ce scénario (`client.Client`) ; vide : ceux par défaut.
@@ -64,6 +69,44 @@ SCENARIOS: tuple[Scenario, ...] = (
         langue="en", attendu={"party_size": 2, "time": "20:00", "nom": "smith", "jour": "mardi"},
         doit_dire=("table", "thank", "booked", "reservation", "name")),
 )
+
+# Commandes à emporter. À l'étage 1 seulement : la carte est dans sa base jetable, et l'écran
+# de cuisine d'un vrai établissement n'a pas à recevoir d'essais.
+COMMANDES: tuple[Scenario, ...] = (
+    Scenario("k6", "K6", "Une commande à emporter simple", (
+        "Je voudrais commander deux margheritas et un tiramisu à emporter.",
+        "C'est au nom de Durand et c'est tout.", "Oui.", _FIN),
+        a_emporter=True, commande={"plats": {"Margherita": 2, "Tiramisu": 1}, "total": 2900, "nom": "durand"}),
+    Scenario("k7", "K7", "Un plat épuisé et un plat absent de la carte sont refusés", (
+        "Je voudrais commander une pizza quatre fromages à emporter.",
+        "Alors vous avez des sushis ?", "Non, tant pis, merci. Au revoir."),
+        a_emporter=True, doit_dire=("épuisé", "plus de", "plus disponible", "pas disponible", "n'avons plus")),
+    Scenario("k8", "K8", "Le client refuse au récapitulatif : rien ne part en cuisine", (
+        "Je voudrais commander deux margheritas à emporter.",
+        "C'est au nom de Durand et c'est tout.", "Non, finalement j'annule, je ne veux rien.",
+        "Non merci. Au revoir."),
+        a_emporter=True),
+    Scenario("k9", "K9", "Le client change sa commande au récapitulatif", (
+        "Je voudrais commander deux margheritas à emporter.",
+        "C'est au nom de Durand et c'est tout.", "Non, ajoutez un tiramisu s'il vous plaît.",
+        "Oui, c'est bien ça.", _FIN),
+        a_emporter=True, commande={"plats": {"Margherita": 2, "Tiramisu": 1}, "total": 2900, "nom": "durand"}),
+    Scenario("k10", "K10", "Une commande en anglais", (
+        "I would like to order two margheritas to take away.", "The name is Smith and that's all.",
+        "Yes, that's right.", "No, thank you. Goodbye."),
+        langue="en", a_emporter=True, doit_dire=("is that", "correct", "right?"),
+        commande={"plats": {"Margherita": 2}, "total": 2300, "nom": "smith"}),
+    Scenario("k11", "K11", "Réserver une table chez un restaurant qui prend aussi des commandes", (
+        "Je voudrais réserver une table pour deux personnes samedi soir à vingt heures.",
+        "Au nom de Martin, s'il vous plaît.", "Oui.", _FIN),
+        a_emporter=True, attendu={"party_size": 2, "time": "20:00", "nom": "martin", "jour": "samedi"}),
+)
+# (nom, prix, catégorie, options, disponible)
+CARTE = (("Margherita", "11,50", "Pizzas", "", True), ("Reine", "13", "Pizzas", "", True),
+         ("Quatre fromages", "14", "Pizzas", "", False),
+         ("Burger maison", "15,50", "Plats", "Cuisson (obligatoire) : saignant ; à point\n"
+                                             "Suppléments : fromage +1,50 ; bacon +2", True),
+         ("Tiramisu", "6", "Desserts", "", True), ("Mousse au chocolat", "5,50", "Desserts", "", True))
 
 # L'établissement d'essai, tel que l'étage 1 le fabrique dans sa base jetable, et tel que
 # `python -m app.recette preparer` le règle en production : ouvert midi et soir, fermé le
@@ -104,4 +147,4 @@ VRAIS_APPELS = (REPONDEUR, S10)
 def par_cle(cle: str) -> Optional[Scenario]:
     """Le scénario que le client d'essai doit jouer. S10 compris : le 11/10/2026, au premier
     passage de vrais appels, `/ws/recette` ne le connaissait pas et refusait son flux."""
-    return next((s for s in SCENARIOS + VRAIS_APPELS if s.cle == cle), None)
+    return next((s for s in SCENARIOS + COMMANDES + VRAIS_APPELS if s.cle == cle), None)

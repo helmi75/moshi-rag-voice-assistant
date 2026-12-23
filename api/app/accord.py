@@ -13,8 +13,13 @@ import re
 from datetime import datetime
 from typing import Optional
 
+from . import dits
+
 # Ce qui reconnaît un refus d'ici dans un résultat d'outil, même réencodé (accents échappés).
 _TRACE = "[nom], [jour], [heure]"
+
+# La même, pour une commande à emporter (ASSISTANTE-210).
+_TRACE_COMMANDE = "[plats], [total], [nom], [heure]"
 
 _FORMULES = re.compile(
     r"récapitul|c'est (?:bien )?(?:ça|cela|correct|exact)|\bconfirm|\btoujours\b"
@@ -27,11 +32,18 @@ _ACQUIESCE = {"oui", "ouais", "ok", "okay", "d'accord", "hein", "euh", "hum", "m
 
 def _signature(demande: dict) -> str:
     """La demande refusée, en ASCII : le refus ne se lève que pour elle."""
+    if "total" in demande:
+        return f"(ref commande {demande['total']} {demande.get('time')})"
     return f"(ref {demande.get('date')} {demande.get('time')} {demande.get('party_size')})"
 
 
 def refus(demande: dict) -> str:
     """Ce que le modèle lit quand la table est refusée faute d'accord."""
+    if "total" in demande:
+        return ("Rien n'est enregistré : le client n'a pas encore répondu à un récapitulatif de cette "
+                "commande, avec ce total et cette heure. Ne dis pas qu'elle est faite. Ta réponse est "
+                f"cette seule question : « Je récapitule : {_TRACE_COMMANDE}, c'est bien ça ? » "
+                f"Tu rappelleras cet outil quand il aura dit oui. {_signature(demande)}")
     return ("Rien n'est enregistré : le client n'a pas encore répondu à un récapitulatif de cette "
             "réservation. Ne dis pas qu'elle est faite. Ta réponse est cette seule question : "
             f"« Je récapitule : {_TRACE}, [nombre de personnes], c'est bien ça ? » "
@@ -39,7 +51,7 @@ def refus(demande: dict) -> str:
 
 
 def est_un_refus(resultat) -> bool:
-    return _TRACE in str(resultat or "")
+    return any(trace in str(resultat or "") for trace in (_TRACE, _TRACE_COMMANDE))
 
 
 def question(demande: dict) -> str:
@@ -78,6 +90,16 @@ def _dit_cette_demande(texte: str, demande: dict) -> bool:
     return not jours or voulu in jours
 
 
+def _dit_cette_commande(propos: str, avant: str, demande: dict) -> bool:
+    """Ce total, cette heure, ces plats. Une correction (« avec le tiramisu, vingt-neuf euros,
+    c'est bien ça ? ») peut taire l'heure ou les plats déjà récapitulés dans `avant`, mais ce
+    qu'elle redit l'emporte : l'ancien total ne vaut plus."""
+    total = propos if dits.montants(propos) else avant
+    heure = propos if dits.heures(propos) else avant
+    return (dits.total_dit(total, demande["total"]) and dits.heure_dite(heure, demande["time"])
+            and dits.plats_dits(f"{avant} {propos}", demande.get("plats") or []))
+
+
 def _a_la_forme(texte: str, demande: dict) -> bool:
     """Une formule de récapitulatif, ou une question qui porte le nom."""
     from .llm import _mots
@@ -96,7 +118,7 @@ def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
     Deux assouplissements, pour ne pas faire tourner le client en rond : après un premier
     récapitulatif, une correction confirmée (« deux au lieu de quatre, c'est bien ça ? »)
     suffit ; et après un refus d'ici, une nouvelle QUESTION suivie d'une réponse suffit,
-    pour cette même demande."""
+    pour cette même demande (et, pour une commande, si elle redit le total)."""
     from .llm import _nombres_dits
 
     if echanges is None:
@@ -110,9 +132,17 @@ def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
         elif tour.get("role") == "assistant" and texte:
             propos = f"{propos} {texte}".strip()
         elif tour.get("role") == "user" and texte:
-            if refuse and "?" in propos:
+            # Une commande : la question doit au moins redire le total. « Autre chose ? »,
+            # « Non merci » ne vaut pas accord.
+            if refuse and "?" in propos and ("total" not in demande
+                                             or dits.nombre_dit(propos, demande["total"])):
                 return True
-            if _a_la_forme(propos, demande):
+            if _a_la_forme(propos, demande) and "total" in demande:
+                if _dit_cette_commande(propos, recapitule if "?" in propos else "", demande):
+                    return True
+                if dits.montants(propos):
+                    recapitule = propos
+            elif _a_la_forme(propos, demande):
                 if _dit_cette_demande(propos, demande) or (
                         recapitule and "?" in propos
                         and _dit_cette_demande(f"{recapitule} {propos}", demande)):

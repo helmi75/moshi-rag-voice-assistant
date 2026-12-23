@@ -108,12 +108,30 @@ def _resa_lignes(r: dict) -> list[str]:
     return lignes
 
 
+def _commande_lignes(c: dict) -> list[str]:
+    from . import carte
+
+    lignes = [f"Nom : {c.get('customer_name') or '—'}",
+              f"Retrait : {_heure(c.get('heure'))}",
+              f"Téléphone : {_telephone(c.get('customer_phone') or c.get('numero_rappel'))}", ""]
+    for x in c.get("lignes") or []:
+        details = ", ".join(d for d in (x.get("options"), x.get("note")) if d)
+        lignes.append(f"{x['quantite']} × {x['nom']}" + (f" ({details})" if details else ""))
+    lignes += ["", f"Total : {carte.euros(c['total'])} €, à régler sur place"]
+    if c.get("notes"):
+        lignes.append(f"Demandes : {c['notes']}")
+    return lignes
+
+
 def sujet_et_corps(evenement: str, tenant, donnees: dict) -> tuple[str, str]:
     """Texte brut, en français, lisible sur un téléphone entre deux services."""
     nom_resto = tenant.name
     pied = []
     if _lien("/admin"):
-        pied.append(f"Réservations : {_lien('/admin/reservations')}")
+        if evenement.startswith("commande_"):
+            pied.append(f"Commandes : {_lien(f'/admin/tenants/{tenant.id}/commandes')}")
+        else:
+            pied.append(f"Réservations : {_lien('/admin/reservations')}")
         if donnees.get("appel_id"):
             pied.append(f"Réécouter l'appel : {_lien(f'/admin/calls/{donnees['appel_id']}')}")
     pied.append(f"— L'assistante téléphonique de {nom_resto}")
@@ -140,6 +158,14 @@ def sujet_et_corps(evenement: str, tenant, donnees: dict) -> tuple[str, str]:
                  f"{_date_lettres(r.get('date'))} à {_heure(r.get('time'))}")
         corps = [f"Un client a annulé sa réservation par téléphone ({nom_resto}). La table est libérée.", ""]
         corps += _resa_lignes(r)
+    elif evenement in ("commande_creee", "commande_annulee"):
+        c = donnees["commande"]
+        faite = evenement == "commande_creee"
+        sujet = (f"{'Nouvelle commande' if faite else 'Commande annulée'} n° {c['numero']} — "
+                 f"{c.get('customer_name')}, retrait {_heure(c.get('heure'))}")
+        corps = [f"Une commande à emporter vient d'être {'prise' if faite else 'annulée'} au "
+                 f"téléphone pour {nom_resto}.", ""]
+        corps += _commande_lignes(c)
     elif evenement == "message_pris":
         sujet = f"Rappel promis — {donnees.get('subject') or 'message pris au téléphone'}"
         corps = [f"L'assistante a pris un message et a promis un rappel ({nom_resto}).", "",
