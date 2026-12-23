@@ -7,9 +7,10 @@ la carte : changer la carte demain ne doit pas réécrire ce qu'un client a acce
 `jour` et `heure` disent le retrait, à l'heure du restaurant ; `created_at` et les heures
 d'étape sont en UTC, comme partout.
 """
+from datetime import datetime, timedelta
 from typing import Optional
 
-from . import carte, db
+from . import carte, db, horloge
 from .reservations import nom_lisible
 
 NOUVELLE, EN_PREPARATION, TERMINEE = "nouvelle", "en_preparation", "terminee"
@@ -72,3 +73,74 @@ def lister(tenant_id: int, jour: str) -> list[dict]:
         return _avec_lignes(conn, [dict(r) for r in conn.execute(
             "SELECT * FROM commandes WHERE tenant_id = ? AND jour = ? ORDER BY heure, id",
             (tenant_id, jour))])
+
+
+# --- L'écran de cuisine (ASSISTANTE-209) ---------------------------------------------------
+
+def a_l_ecran(tenant_id: int) -> list[dict]:
+    """Ce que montre l'écran : les commandes du jour, et celles d'hier qui ne sont pas
+    finies, ou l'ont été depuis minuit — « Terminer » à 0 h 05 ne doit pas la faire
+    disparaître : une fausse manœuvre ne se rattraperait plus."""
+    jour = horloge.aujourd_hui()
+    minuit = horloge.utc_iso(horloge.debut_du_jour(jour))
+    with db.get_conn() as conn:
+        return _avec_lignes(conn, [dict(r) for r in conn.execute(
+            """SELECT * FROM commandes WHERE tenant_id = ? AND (jour = ? OR (
+                   jour = ? AND (statut != 'terminee' OR terminee_at >= ?)
+                   AND (cancelled_at IS NULL OR cancelled_at >= ?)))
+               ORDER BY jour, heure, id""",
+            (tenant_id, jour.isoformat(), (jour - timedelta(days=1)).isoformat(),
+             minuit, minuit))])
+
+
+def changer_d_etape(tenant_id: int, commande_id: int, de: str, vers: str) -> bool:
+    """Fait passer la commande de `de` à `vers`. Faux si elle n'est PLUS à l'étape `de`
+    (une autre tablette l'a déplacée), si elle est annulée, ou si elle est à un autre."""
+    if de not in STATUTS or vers not in STATUTS or de == vers:
+        return False
+    instant = horloge.utc_iso()
+    with db.get_conn() as conn:
+        return conn.execute(
+            """UPDATE commandes SET statut = ?,
+                   en_preparation_at = CASE ? WHEN 'nouvelle' THEN NULL
+                                              WHEN 'en_preparation' THEN ?
+                                              ELSE en_preparation_at END,
+                   terminee_at = CASE ? WHEN 'terminee' THEN ? ELSE NULL END
+               WHERE id = ? AND tenant_id = ? AND statut = ? AND cancelled_at IS NULL""",
+            (vers, vers, instant, vers, instant, commande_id, tenant_id, de)).rowcount == 1
+
+
+def annuler(tenant_id: int, commande_id: int, de: str) -> bool:
+    """Annule la commande si elle est encore à l'étape `de`. Elle reste en base."""
+    with db.get_conn() as conn:
+        return conn.execute(
+            "UPDATE commandes SET cancelled_at = ? WHERE id = ? AND tenant_id = ? "
+            "AND statut = ? AND cancelled_at IS NULL",
+            (horloge.utc_iso(), commande_id, tenant_id, de)).rowcount == 1
+
+
+def urgence(commande: dict, delai_min: int) -> Optional[str]:
+    """« En retard de 5 min », « À lancer maintenant », ou None."""
+    if commande["statut"] == TERMINEE or commande["cancelled_at"]:
+        return None
+    try:
+        retrait = datetime.strptime(f"{commande['jour']} {commande['heure']}",
+                                    "%Y-%m-%d %H:%M").replace(tzinfo=horloge.FUSEAU)
+    except ValueError:
+        return None
+    reste = int((retrait - horloge.maintenant()).total_seconds() // 60)
+    if reste < 0:
+        return f"En retard de {_duree(-reste)}"
+    if commande["statut"] == NOUVELLE and reste <= delai_min:
+        return "À lancer maintenant"
+    return None
+
+
+def _duree(minutes: int) -> str:
+    return f"{minutes} min" if minutes < 60 else f"{minutes // 60} h {minutes % 60:02d}"
+
+
+def recue_il_y_a(commande: dict) -> str:
+    recue = horloge.lire_utc(commande["created_at"])
+    minutes = int((horloge.maintenant() - recue).total_seconds() // 60) if recue else 0
+    return f"Reçue il y a {_duree(minutes)}" if minutes > 0 else "Reçue à l'instant"

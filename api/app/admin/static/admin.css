@@ -921,3 +921,36 @@ tr.annulee strong { text-decoration: line-through; }
 .plat-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .plat-actions button { width: auto; margin: 0; padding: .4rem .9rem; font-size: .85rem; }
 .plat-edition form { flex: 1 1 100%; margin: 0; }
+
+/* ---- Écran des commandes (ASSISTANTE-209) -------------------------------- */
+.tableau-etat { display: flex; align-items: center; gap: .5rem .8rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.tableau-etat button { width: auto; margin: 0 0 0 auto; padding: .45rem 1rem; font-size: .9rem; }
+.tableau-colonnes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.tableau-colonne {
+  background: var(--app-surface-2); border: 2px solid transparent;
+  border-radius: var(--app-radius); padding: .9rem; min-height: 9rem;
+}
+.tableau-colonne h2 { font-size: 1.05rem; margin: 0 0 .7rem; }
+.tableau-nombre { color: var(--app-muted); font-weight: 500; }
+.tableau-colonne.depot { border-color: var(--app-accent); }
+.commande { padding: .9rem 1rem; margin: 0 0 .8rem; border-left: 5px solid transparent; }
+.commande-urgente { border-left-color: var(--app-bad); }
+.commande.en-main { opacity: .5; }
+/* Le nom a sa ligne : à côté de l'heure, « Durand » se coupait en deux sur une tablette. */
+.commande header { all: unset; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; margin-bottom: .3rem; }
+.commande header strong { order: 1; flex: 1 0 100%; overflow-wrap: anywhere; font-size: 1.1rem; }
+.commande-numero { color: var(--app-muted); font-size: .85rem; white-space: nowrap; }
+.commande-heure { font-size: 1.25rem; font-weight: 640; font-variant-numeric: tabular-nums; }
+.commande ul { list-style: none; padding: 0; margin: .6rem 0; }
+.commande li { list-style: none; margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.commande li small { display: block; color: var(--app-muted); padding-left: 1.6rem; }
+.commande .commande-note { color: var(--app-warn); font-weight: 600; margin: 0 0 .4rem; overflow-wrap: anywhere; }
+.commande-pied { font-size: .8rem; color: var(--app-muted); margin: 0 0 .7rem; }
+.commande-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* Le geste principal se fait au doigt, vite, parfois ganté : 48 px au moins. */
+.commande-actions button { width: auto; margin: 0; padding: .4rem .9rem; font-size: .85rem; }
+.commande-actions button:not(.secondary) { flex: 1 1 100%; min-height: 3rem; font-size: 1.05rem; }
+.ecran-alerte { font-size: 1.05rem; position: sticky; top: .5rem; z-index: 5; }
+body.plein-ecran .sidebar { display: none; }
+body.plein-ecran .main { max-width: none; padding: 1rem 1.25rem; }
+@media (max-width: 760px) { .tableau-colonnes { grid-template-columns: minmax(0, 1fr); } }

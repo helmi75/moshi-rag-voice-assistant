@@ -1,0 +1,42 @@
+{# Se remplace lui-même toutes les 3 s. admin.js retient le remplacement pendant un toucher ou
+   un glisser : sinon, le bouton disparaîtrait sous le doigt et le toucher serait perdu.
+   `drop` : un rechargement ne fait jamais la queue. En file, il passait avant le toucher et
+   retirait le bouton. Le délai : une liaison morte sans erreur garderait le verrou. #}
+{% set base = "/admin/tenants/" ~ tenant.id ~ "/commandes" %}
+<section id="tableau" hx-get="{{ base }}/_tableau" hx-trigger="every 3s" hx-swap="outerHTML" hx-target="this"
+         hx-sync="this:drop" hx-request='{"timeout": 8000}'>
+  {% if erreur %}
+  <div class="callout" role="alert" style="background: var(--app-warn-soft)"><b>Déjà déplacée</b> {{ erreur }}</div>
+  {% endif %}
+  <div class="tableau-etat">
+    {% if not tenant.commandes_actives %}
+    <span class="chip chip-warn">Commandes éteintes</span>
+    <small class="muted">L'assistante ne prend pas de commande pour cet établissement.</small>
+    {% elif tenant.commandes_pause %}
+    <span class="chip chip-bad">Commandes suspendues</span>
+    <small class="muted">L'assistante refuse les nouvelles commandes et propose un message.</small>
+    {% else %}
+    <span class="chip chip-good">Commandes ouvertes</span>
+    {% endif %}
+    {% if tenant.commandes_actives %}
+    <button type="button" class="secondary" id="bouton-pause" hx-post="{{ base }}/pause"
+            hx-vals='{"pause": "{{ 0 if tenant.commandes_pause else 1 }}"}'
+            hx-target="#tableau" hx-swap="outerHTML" hx-sync="#tableau:replace">
+      {{- "Reprendre les commandes" if tenant.commandes_pause else "Suspendre les commandes" -}}</button>
+    {% endif %}
+  </div>
+  <div class="tableau-colonnes">
+    {% for col in colonnes %}
+    <div class="tableau-colonne" data-etape="{{ col.etape }}">
+      <h2>{{ col.titre }} <span class="tableau-nombre">{{ col.commandes | length }}</span></h2>
+      {% for c in col.commandes %}{% include "commandes/_commande.html" %}{% else %}
+      <p class="empty">Aucune commande.</p>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  {% if annulees %}
+  <p class="card-sub">Annulées aujourd'hui :
+    {% for c in annulees %}n° {{ c.numero }} {{ c.customer_name }} ({{ c.cancelled_at | heure_paris }}){{ ", " if not loop.last }}{% endfor %}</p>
+  {% endif %}
+</section>

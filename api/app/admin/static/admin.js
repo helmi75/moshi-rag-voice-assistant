@@ -223,3 +223,183 @@ document.addEventListener("htmx:afterSettle", () => placerLaFiche(true));
 // Le bouton retour ne passe pas par `afterSettle` quand htmx relit la page au serveur.
 document.addEventListener("htmx:historyRestore", () => placerLaFiche(false));
 ecranEtroit.addEventListener("change", () => placerLaFiche(false));
+
+// Écran des commandes (ASSISTANTE-209). Le tableau se recharge seul ; ce bloc s'occupe de ce
+// que le serveur ne peut pas faire : le son, l'écran allumé, le glisser-déposer, et surtout
+// dire quand l'écran n'est PLUS à jour — figé sans le dire, il ferait rater des commandes.
+const ecranCommandes = document.getElementById("ecran-commandes");
+if (ecranCommandes) {
+  const FIGE_APRES_MS = 12000;   // quatre rechargements manqués
+  const coupe = document.getElementById("ecran-coupe");
+  const session = document.getElementById("ecran-session");
+  let dernierRecu = Date.now();
+  let doigtPose = false;
+  let carteEnMain = null;
+  let audio = null;
+  let veille = null;
+
+  const nouvelles = () => [...document.querySelectorAll('[data-etape="nouvelle"] [data-commande]')]
+    .map((carte) => carte.dataset.commande);
+  const connues = new Set(nouvelles());
+
+  // Deux notes synthétisées : aucun fichier à charger, donc rien qui manque hors connexion.
+  function sonner(frequences) {
+    if (!audio) return;
+    frequences.forEach((frequence, i) => {
+      const note = audio.createOscillator();
+      const volume = audio.createGain();
+      const debut = audio.currentTime + i * 0.22;
+      note.frequency.value = frequence;
+      volume.gain.setValueAtTime(0.0001, debut);
+      volume.gain.exponentialRampToValueAtTime(0.5, debut + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, debut + 0.2);
+      note.connect(volume).connect(audio.destination);
+      note.start(debut);
+      note.stop(debut + 0.21);
+    });
+  }
+
+  async function garderAllume() {
+    try {
+      veille = await navigator.wakeLock?.request("screen");
+    } catch { veille = null; }   // refusé (batterie faible) : l'écran s'éteindra, sans plus
+  }
+
+  function montrer(bandeau, visible) {
+    if (bandeau.hidden === !visible) return;
+    bandeau.hidden = !visible;
+    if (visible) sonner([440, 330, 440, 330]);
+  }
+
+  ecranCommandes.addEventListener("click", (event) => {
+    const bouton = event.target instanceof Element ? event.target.closest("button") : null;
+    if (bouton?.hasAttribute("data-son")) {
+      if (audio) { audio.close(); audio = null; }
+      else { audio = new AudioContext(); sonner([660, 880]); garderAllume(); }
+      bouton.setAttribute("aria-pressed", String(Boolean(audio)));
+      bouton.textContent = audio ? "Couper le son" : "Activer le son";
+    } else if (bouton?.hasAttribute("data-plein-ecran")) {
+      const plein = document.body.classList.toggle("plein-ecran");
+      if (plein) { document.documentElement.requestFullscreen?.().catch(() => {}); garderAllume(); }
+      else if (document.fullscreenElement) document.exitFullscreen();
+      bouton.setAttribute("aria-pressed", String(plein));
+      bouton.textContent = plein ? "Quitter le plein écran" : "Plein écran";
+    }
+  });
+  // Le navigateur relâche la veille quand l'onglet passe derrière, et peut suspendre le son.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    dernierRecu = Date.now();   // au réveil, laisser le temps d'un rechargement avant l'alarme
+    if (veille) garderAllume();
+    audio?.resume();
+  });
+
+  // Échap quitte le plein écran sans passer par le bouton.
+  document.addEventListener("fullscreenchange", () => {
+    const bouton = ecranCommandes.querySelector('[data-plein-ecran][aria-pressed="true"]');
+    if (!document.fullscreenElement && bouton) bouton.click();
+  });
+
+  // La confirmation d'une annulation, sans figer la page. Le tableau peut se recharger
+  // pendant la question : la demande part donc du tableau, pas du bouton qui n'existe plus.
+  const question = document.getElementById("ecran-confirmer");
+  let aConfirmer = null;
+  document.addEventListener("htmx:confirm", (event) => {
+    const bouton = event.detail.elt;
+    if (!bouton.hasAttribute("hx-confirm") || !ecranCommandes.contains(bouton)) return;
+    event.preventDefault();
+    aConfirmer = { adresse: bouton.getAttribute("hx-post"),
+                   valeurs: JSON.parse(bouton.getAttribute("hx-vals")) };
+    document.getElementById("ecran-confirmer-texte").textContent = bouton.getAttribute("hx-confirm");
+    question.showModal();
+  });
+  question.addEventListener("click", (event) => {
+    const bouton = event.target instanceof Element ? event.target.closest("button") : null;
+    if (!bouton) return;
+    if (bouton.hasAttribute("data-confirmer") && aConfirmer) agir(aConfirmer.adresse, aConfirmer.valeurs);
+    question.close();
+  });
+  function agir(adresse, valeurs) {
+    // `htmx.ajax` ne lit pas le `hx-sync` d'un bouton : on libère le tableau d'abord.
+    window.htmx.trigger("#tableau", "htmx:abort");
+    window.htmx.ajax("POST", adresse, { target: "#tableau", swap: "outerHTML", values: valeurs });
+  }
+
+  // Une action qui n'aboutit pas (jeton périmé, serveur en erreur, réseau) doit se voir : le
+  // tableau, lui, continue de se recharger comme si de rien n'était.
+  const refus = document.getElementById("ecran-refus");
+  for (const echec of ["htmx:responseError", "htmx:sendError", "htmx:timeout"]) {
+    document.addEventListener(echec, (event) => {
+      if (event.detail.requestConfig?.verb === "post" && event.detail.xhr.status !== 401) montrer(refus, true);
+    });
+  }
+
+  document.addEventListener("pointerdown", () => { doigtPose = true; });
+  for (const fin of ["pointerup", "pointercancel"]) {
+    // Le clic suit la levée du doigt : on attend qu'il soit passé.
+    document.addEventListener(fin, () => setTimeout(() => { doigtPose = false; }, 50));
+  }
+
+  const estRechargement = (event) => event.detail.requestConfig?.verb === "get"
+    && event.detail.elt?.id === "tableau";
+
+  document.addEventListener("htmx:beforeOnLoad", (event) => {
+    // Session expirée : htmx partirait sur la page de connexion sans rien dire.
+    if (event.detail.xhr.status !== 401) return;
+    event.preventDefault();
+    montrer(session, true);
+  });
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    // Un remplacement retenu ne compte pas : retenu trop longtemps, le bandeau le dira.
+    if (estRechargement(event) && (doigtPose || carteEnMain)) event.detail.shouldSwap = false;
+    else if (event.detail.xhr.status === 200) dernierRecu = Date.now();
+  });
+  document.addEventListener("htmx:afterSwap", (event) => {
+    if (event.detail.requestConfig?.verb === "post") montrer(refus, false);
+    if (carteEnMain && !carteEnMain.isConnected) lacher();   // remplacée en plein glisser
+    const presentes = nouvelles();
+    if (presentes.some((id) => !connues.has(id))) sonner([660, 880, 660, 880]);
+    presentes.forEach((id) => connues.add(id));
+  });
+  setInterval(() => {
+    montrer(coupe, session.hidden && Date.now() - dernierRecu > FIGE_APRES_MS);
+  }, 1000);
+
+  // Glisser-déposer, à la souris. Au doigt, ce sont les boutons.
+  const colonneSous = (event) => (carteEnMain && event.target instanceof Element
+    ? event.target.closest(".tableau-colonne") : null);
+  const eteindre = () => document.querySelectorAll(".depot")
+    .forEach((colonne) => colonne.classList.remove("depot"));
+  function lacher() {
+    carteEnMain?.classList.remove("en-main");
+    carteEnMain = null;
+    doigtPose = false;   // un glisser se termine sans « pointerup »
+    eteindre();
+  }
+  document.addEventListener("dragstart", (event) => {
+    carteEnMain = event.target instanceof Element ? event.target.closest(".commande") : null;
+    if (!carteEnMain) return;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", carteEnMain.dataset.commande);
+    carteEnMain.classList.add("en-main");
+  });
+  document.addEventListener("dragover", (event) => {
+    const colonne = colonneSous(event);
+    eteindre();
+    if (!colonne) return;
+    event.preventDefault();
+    colonne.classList.add("depot");
+  });
+  document.addEventListener("drop", (event) => {
+    const colonne = colonneSous(event);
+    if (!colonne) return;
+    event.preventDefault();
+    const { etapeVue: de, adresse } = carteEnMain.dataset;
+    const vers = colonne.dataset.etape;
+    if (de !== vers) agir(adresse, { de, vers });
+    // La réponse remplace la carte tenue : son « dragend » n'arriverait jamais jusqu'ici, et
+    // plus aucun rechargement ne passerait.
+    lacher();
+  });
+  document.addEventListener("dragend", lacher);
+}
