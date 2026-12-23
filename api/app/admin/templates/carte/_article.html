@@ -5,7 +5,7 @@
     {% if not a.disponible %}<span class="chip chip-bad">Épuisé</span>{% endif %}
     {% for g in a.groupes %}
     <small class="muted">{{ g.nom }}{% if g.obligatoire %} (obligatoire){% endif %} :
-      {% for o in g.choix %}{{ o.nom }}{% if o.supplement %} +{{ o.supplement | centimes }} €{% endif %}{{ ", " if not loop.last }}{% endfor %}</small>
+      {% for o in g.choix %}{{ o.nom }}{% if o.supplement %} +{{ o.supplement | centimes }} €{% endif %}{{ " ; " if not loop.last }}{% endfor %}</small>
     {% endfor %}
   </div>
   <span class="plat-prix">{{ a.prix | centimes }} €</span>

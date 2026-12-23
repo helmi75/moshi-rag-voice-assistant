@@ -25,6 +25,8 @@ L'écran de cuisine (209) et la prise de commande au téléphone (210) suivent.
 ### Corrigé
 - Le numéro dicté par un appelant masqué (`messages.numero_rappel`) n'était ni purgé ni effacé
   à la demande.
+- Le droit à l'effacement atteint aussi l'appel d'un numéro masqué, par le message ou la
+  commande où la personne a dicté son numéro : sa transcription restait en base.
 
 ## Non publiée — Aucune table sans l'accord du client, moins de relances (22/12/2026, ASSISTANTE-206)
 
