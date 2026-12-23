@@ -64,7 +64,8 @@ class TestSaisie:
     def test_un_prix_se_lit_en_centimes(self, saisie, attendu):
         assert carte.centimes(saisie) == attendu
 
-    @pytest.mark.parametrize("saisie", ["", "douze", "-3", "12,505", "1e3", "²", "99999", None])
+    @pytest.mark.parametrize("saisie", ["", "douze", "-3", "12,505", "1e3", "²", "99999", None,
+                                        "8€50", "8 50", "€", "٨"])
     def test_un_prix_illisible_est_refuse(self, saisie):
         assert carte.centimes(saisie) is None
 
@@ -74,7 +75,9 @@ class TestSaisie:
             "Cuisson (obligatoire) : saignant ; à point\nSuppléments : fromage +1,50 ; bacon +2,00")
 
     @pytest.mark.parametrize("texte", ["fromage +1,50", "Sauce :", "Sauce : +2", "Sauce : ail +deux",
-                                       "Sauce : ail ; Ail", "Sauce : ail\nsauce : piment"])
+                                       "Sauce : ail ; Ail", "Sauce : ail\nsauce : piment",
+                                       "Sauce : ail 1,50 €", "Sauce : ail 1,50", "Sauce : ail +1 50",
+                                       "Sauce : ail, piment", "Sauce : ail\nSupplément : Ail +1"])
     def test_une_option_illisible_est_refusee_pas_ignoree(self, texte):
         with pytest.raises(carte.Refus):
             carte.options_depuis_texte(texte)
@@ -124,10 +127,20 @@ class TestChiffrer:
         ({"plat": "Margherita", "quantite": 31}, "Quantité"),
         ({"plat": "Margherita", "quantite": "deux"}, "Quantité"),
         ({"plat": "Margherita", "quantite": True}, "Quantité"),
+        ({"plat": "Burger", "options": ["saignant", "bacon", "Bacon"]}, "qu'une fois"),
+        ({"plat": "Burger", "options": 3}, "illisible"),
         ("Margherita", "illisible")])
     def test_ce_que_le_serveur_refuse(self, articles, demande, motif):
         with pytest.raises(carte.Refus, match=motif):
             carte.chiffrer(articles, [demande])
+
+    def test_repeter_un_plat_ne_contourne_pas_la_limite(self, articles):
+        with pytest.raises(carte.Refus, match="trop longue"):
+            carte.chiffrer(articles, [{"plat": "Margherita", "quantite": 30}] * 2)
+
+    @pytest.mark.parametrize("options", ["", [""], [None], None])
+    def test_des_options_vides_ne_refusent_pas(self, articles, options):
+        assert carte.chiffrer(articles, [{"plat": "Margherita", "options": options}])[1] == 1150
 
     @pytest.mark.parametrize("demandes", [[], None, "Margherita"])
     def test_une_commande_vide_est_refusee(self, articles, demandes):
@@ -323,6 +336,10 @@ class TestReglage:
         reponse = self._poster(_client(), resto[0], commandes_actives="1")
         assert reponse.status_code == 422 and "carte à emporter est vide" in reponse.text
         assert not tenants.get_by_id(resto[0].id).commandes_actives
+
+    def test_une_carte_videe_apres_coup_ne_bloque_pas_la_fiche(self, resto):
+        tenants.update_tenant(resto[0].id, commandes_actives=1)
+        assert self._poster(_client(), resto[0], commandes_actives="1").status_code == 303
 
     def test_le_super_admin_allume_puis_eteint(self, resto):
         _plat(resto[0])

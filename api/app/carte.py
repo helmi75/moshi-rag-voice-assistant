@@ -21,8 +21,12 @@ ARTICLES_MAX = 150        # la carte part dans le prompt, relu à chaque phrase 
 OPTIONS_MAX = 30          # par plat
 PRIX_MAX = 100_000        # 1 000 € : au-delà, une faute de frappe
 QUANTITE_MAX = 30         # par ligne ; au-delà, c'est au restaurant de voir
+COMMANDE_MAX = 50         # plats en tout : sinon, répéter le plat contournait la limite
 
-_PRIX = re.compile(r"(\d{1,5})(?:[.,](\d{1,2}))?")
+# « 8 50 » et « 8€50 » sont refusés : en ôtant l'espace ou le signe, ils valaient 850 €.
+_PRIX = re.compile(r"([0-9]{1,5})(?:[.,]([0-9]{1,2}))?\s*€?")
+# « fromage 1,50 € », « + » oublié : le supplément entrait dans le nom, et valait 0 €.
+_PRIX_DANS_LE_NOM = re.compile(r"€|[0-9][.,][0-9]{2}$")
 # « fromage +1,50 » : le supplément est à la fin, précédé d'un « + ».
 _CHOIX = re.compile(r"(.*?)(?:\s*\+\s*([\d.,\s]+)€?)?")
 
@@ -45,8 +49,7 @@ def cle(nom) -> str:
 
 def centimes(saisie) -> Optional[int]:
     """« 12 », « 12,5 », « 12.50 € » → centimes. None si ce n'est pas un prix."""
-    texte = "".join(str(saisie or "").replace("€", "").split())
-    trouve = _PRIX.fullmatch(texte) if texte.isascii() else None
+    trouve = _PRIX.fullmatch(str(saisie or "").strip())
     if not trouve:
         return None
     total = int(trouve[1]) * 100 + int((trouve[2] or "0").ljust(2, "0"))
@@ -65,7 +68,7 @@ def options_depuis_texte(texte: Optional[str]) -> list[dict]:
     « Suppléments : fromage +1,50 ; bacon +2 ». Lève `Refus` sur une ligne illisible :
     une option ignorée en silence serait une option jamais proposée."""
     options: list[dict] = []
-    vus: set[tuple[str, str]] = set()
+    vus: dict[str, str] = {}
     groupes: set[str] = set()
     for brute in str(texte or "").splitlines():
         if not brute.strip():
@@ -88,9 +91,17 @@ def options_depuis_texte(texte: Optional[str]) -> list[dict]:
             prix = centimes(supplement) if supplement else 0
             if not cle(nom) or "+" in nom or len(nom) > NOM_MAX or prix is None:
                 raise Refus(f"Choix illisible dans « {groupe} » : « {un[:60]} ».")
-            if (cle(groupe), cle(nom)) in vus:
-                raise Refus(f"« {nom} » est écrit deux fois dans « {groupe} ».")
-            vus.add((cle(groupe), cle(nom)))
+            if _PRIX_DANS_LE_NOM.search(nom):
+                raise Refus(f"« {un[:60]} » : un supplément s'écrit avec un « + », par exemple "
+                            "« fromage +1,50 ».")
+            if re.search(r",(?![0-9])", nom):
+                raise Refus(f"« {un[:60]} » : séparez les choix par un point-virgule.")
+            # L'assistante désigne un choix par son seul nom : le même dans deux groupes, et le
+            # second serait impossible à choisir, ou jamais facturé.
+            if cle(nom) in vus:
+                raise Refus(f"« {nom} » est écrit deux fois (« {vus[cle(nom)]} » et « {groupe} ») : "
+                            "donnez deux noms différents.")
+            vus[cle(nom)] = groupe
             options.append({"groupe": groupe, "nom": nom, "supplement": prix,
                             "obligatoire": obligatoire})
     if len(options) > OPTIONS_MAX:
@@ -229,14 +240,19 @@ def _choisir(article: dict, demandes) -> list[dict]:
     """Les options demandées, retrouvées sur la carte de CE plat."""
     if isinstance(demandes, str):
         demandes = [demandes]
+    if demandes is not None and not isinstance(demandes, list):
+        raise Refus("Commande illisible.")
     retenus: list[dict] = []
     for demande in demandes or []:
+        if demande is None or not str(demande).strip():   # le modèle remplit parfois à vide
+            continue
         trouves = [{"groupe": g["nom"], **c} for g in article["groupes"] for c in g["choix"]
                    if cle(c["nom"]) == cle(demande)]
         if not trouves:
             raise Refus(f"« {_ligne(demande)[:NOM_MAX]} » n'existe pas pour « {article['nom']} ».")
-        if trouves[0] not in retenus:
-            retenus.append(trouves[0])
+        if trouves[0] in retenus:
+            raise Refus(f"« {trouves[0]['nom']} » ne se prend qu'une fois par plat.")
+        retenus.append(trouves[0])
     for groupe in article["groupes"]:
         nombre = sum(r["groupe"] == groupe["nom"] for r in retenus)
         proposes = ", ".join(c["nom"] for c in groupe["choix"])
@@ -267,6 +283,6 @@ def chiffrer(articles: list[dict], demandes) -> tuple[list[dict], int]:
             "note": _ligne(demande.get("note"))[:200]})
     if not lignes:
         raise Refus("La commande est vide.")
-    if len(lignes) > QUANTITE_MAX:
+    if sum(ligne["quantite"] for ligne in lignes) > COMMANDE_MAX:
         raise Refus("Commande trop longue : il faut voir avec le restaurant.")
     return lignes, sum(ligne["prix"] * ligne["quantite"] for ligne in lignes)

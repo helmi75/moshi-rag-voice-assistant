@@ -350,8 +350,11 @@ def effacer_appelant(numero: str) -> Purge:
     # numéro à ses appels, donc à ses enregistrements. Une fois mis à NULL, le lien est
     # rompu et les fichiers deviennent des orphelins que plus rien ne désigne.
     fichiers = 0
+    # Le numéro du réseau, ou celui qu'un appelant masqué a dicté — rangé, lui, sous la
+    # forme « 06 45 75 05 88 » (`messages.numero_dicte`).
+    dicte = messages.numero_dicte(numero)[0] or numero
+    concernes = calls_mod.appels_d_un_numero(numero, dicte)
     try:
-        concernes = calls_mod.appels_d_un_numero(numero)
         for appel in concernes:
             fichiers += enregistrement.supprimer(appel["tenant_id"], appel["id"])
         calls_mod.oublier_enregistrements([a["id"] for a in concernes])
@@ -359,18 +362,15 @@ def effacer_appelant(numero: str) -> Purge:
         logger.warning(f"effacement : enregistrements non supprimés ({exc})")
 
     with db.get_conn() as conn:
-        appels = conn.execute(
+        appels = conn.executemany(
             """UPDATE calls SET caller_number = NULL, transcript = NULL, summary = NULL,
                    journal = NULL
-               WHERE caller_number = ?""",
-            (numero,),
+               WHERE id = ?""",
+            [(a["id"],) for a in concernes],
         ).rowcount
         reservations = conn.execute(
             "DELETE FROM reservations WHERE customer_phone = ?", (numero,)
         ).rowcount
-        # Le numéro du réseau, ou celui qu'un appelant masqué a dicté — rangé, lui, sous la
-        # forme « 06 45 75 05 88 » (`messages.numero_dicte`).
-        dicte = messages.numero_dicte(numero)[0] or numero
         commandes = conn.execute(
             "DELETE FROM commandes WHERE customer_phone = ? OR numero_rappel IN (?, ?)",
             (numero, numero, dicte)).rowcount

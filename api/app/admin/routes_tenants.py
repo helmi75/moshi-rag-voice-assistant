@@ -103,7 +103,9 @@ async def _reglage_des_commandes(formulaire, tenant, user: User) -> tuple[dict, 
     champs: dict = {}
     if user.is_superadmin:
         champs["commandes_actives"] = 1 if formulaire.get("commandes_actives") else 0
-        if champs["commandes_actives"] and not await db.hors_boucle(carte.compter, tenant.id):
+        # Déjà allumées : la carte a pu se vider depuis, et cela bloquerait toute la fiche.
+        if (champs["commandes_actives"] and not tenant.commandes_actives
+                and not await db.hors_boucle(carte.compter, tenant.id)):
             return {}, ("Commandes non allumées : la carte à emporter est vide, l'assistante "
                         "refuserait tous les plats.")
     saisie = str(formulaire.get("commandes_delai_min") or "").strip()

@@ -882,15 +882,21 @@ def du_numero(tenant_id: int, numero: Optional[str], limite: int = 10) -> list[d
     return [dict(r) for r in rows]
 
 
-def appels_d_un_numero(numero: str) -> list[dict]:
-    """Appels rattachés à ce numéro, pour le droit à l'effacement (#88).
+def appels_d_un_numero(numero: str, dicte: Optional[str] = None) -> list[dict]:
+    """Appels rattachés à ce numéro, pour le droit à l'effacement (#88). `dicte` : le même
+    numéro comme on le range quand un appelant MASQUÉ le dicte ; son appel n'a pas de numéro,
+    seuls son message ou sa commande y mènent.
 
     À appeler AVANT d'anonymiser `caller_number` : après, le lien est rompu et les
     fichiers deviennent des orphelins que plus rien ne désigne.
     """
     with db.get_conn() as conn:
         rows = conn.execute(
-            "SELECT id, tenant_id FROM calls WHERE caller_number = ?", (numero,)
+            """SELECT id, tenant_id FROM calls WHERE caller_number = ?1
+               OR (COALESCE(caller_number, '') NOT LIKE '+%' AND id IN (
+                   SELECT call_id FROM messages WHERE numero_rappel IN (?1, ?2)
+                   UNION SELECT call_id FROM commandes WHERE numero_rappel IN (?1, ?2)))""",
+            (numero, dicte or numero),
         ).fetchall()
     return [dict(r) for r in rows]
 
