@@ -16,6 +16,19 @@ from .reservations import nom_lisible
 NOUVELLE, EN_PREPARATION, TERMINEE = "nouvelle", "en_preparation", "terminee"
 STATUTS = (NOUVELLE, EN_PREPARATION, TERMINEE)
 
+
+class Doublon(Exception):
+    """Cet appel, ou ce numéro avec les mêmes plats, a déjà une commande en cours."""
+
+    def __init__(self, numero: int):
+        super().__init__(f"commande n° {numero} déjà enregistrée")
+        self.numero = numero
+
+
+class PrixChange(Exception):
+    """La carte a changé entre l'accord du client et l'écriture."""
+
+
 DELAI_DEFAUT = 20          # minutes
 DELAI_MIN, DELAI_MAX = 5, 180
 
@@ -30,15 +43,24 @@ def _avec_lignes(conn, commandes: list[dict]) -> list[dict]:
 
 def creer(tenant_id: int, *, nom: str, jour: str, heure: str, demandes: list[dict],
           telephone: Optional[str] = None, numero_rappel: Optional[str] = None,
-          notes: Optional[str] = None, call_id: Optional[int] = None) -> dict:
+          notes: Optional[str] = None, call_id: Optional[int] = None,
+          total_annonce: Optional[int] = None, sans_doublon: bool = False) -> dict:
     """Enregistre la commande, chiffrée ici depuis la carte, dans la même transaction : le
     prix ne vient jamais de l'appelant. Lève `carte.Refus`.
 
-    `numero` : le numéro du jour, court, celui qu'on crie en cuisine."""
+    `numero` : le numéro du jour, court, celui qu'on crie en cuisine. `total_annonce` : ce que
+    le client a accepté ; un autre total lève `PrixChange`. `sans_doublon` : lève `Doublon`."""
     with db.get_conn() as conn:
         # Verrou dès la lecture : deux appels au même instant auraient le même numéro.
         conn.execute("BEGIN IMMEDIATE")
         lignes, total = carte.chiffrer(carte._articles(conn, tenant_id), demandes)
+        if total_annonce is not None and total != total_annonce:
+            raise PrixChange
+        if sans_doublon:
+            for c in _de_l_appelant(conn, tenant_id, telephone, call_id):
+                if (call_id is not None and c["call_id"] == call_id) or (
+                        c["jour"] == jour and c["total"] == total and _plats(c["lignes"]) == _plats(lignes)):
+                    raise Doublon(c["numero"])
         numero = conn.execute(
             "SELECT COALESCE(MAX(numero), 0) + 1 FROM commandes WHERE tenant_id = ? AND jour = ?",
             (tenant_id, jour)).fetchone()[0]
@@ -54,6 +76,31 @@ def creer(tenant_id: int, *, nom: str, jour: str, heure: str, demandes: list[dic
             [(commande_id, ligne["nom"], ligne["quantite"], ligne["prix"], ligne["options"],
               ligne["note"]) for ligne in lignes])
         return _lire(conn, tenant_id, commande_id)
+
+
+def _plats(lignes: list[dict]) -> list[tuple]:
+    return sorted((x["nom"], x["quantite"], x["options"] or "") for x in lignes)
+
+
+def _de_l_appelant(conn, tenant_id: int, telephone: Optional[str], call_id: Optional[int]) -> list[dict]:
+    hier = (horloge.aujourd_hui() - timedelta(days=1)).isoformat()
+    return _avec_lignes(conn, [dict(r) for r in conn.execute(
+        """SELECT * FROM commandes WHERE tenant_id = ? AND jour >= ? AND cancelled_at IS NULL
+           AND statut != 'terminee' AND (customer_phone = ? OR call_id = ?) ORDER BY id""",
+        (tenant_id, hier, telephone, call_id))])
+
+
+def de_l_appelant(tenant_id: int, telephone: Optional[str], call_id: Optional[int]) -> list[dict]:
+    """Les commandes en cours de ce numéro, ou prises pendant cet appel (numéro masqué)."""
+    with db.get_conn() as conn:
+        return _de_l_appelant(conn, tenant_id, telephone, call_id)
+
+
+def de_l_appel(call_id: int) -> list[dict]:
+    """Les commandes prises pendant cet appel, annulées comprises : pour sa fiche."""
+    with db.get_conn() as conn:
+        return _avec_lignes(conn, [dict(r) for r in conn.execute(
+            "SELECT * FROM commandes WHERE call_id = ? ORDER BY id", (call_id,))])
 
 
 def _lire(conn, tenant_id: int, commande_id: int) -> Optional[dict]:

@@ -66,6 +66,15 @@
 </div>
 {% endif %}
 
+{% for c in commandes %}
+<div class="callout"{% if c.cancelled_at %} style="background: var(--app-warn-soft)"{% endif %}>
+  <b>Commande à emporter n° {{ c.numero }}{% if c.cancelled_at %} (annulée){% endif %}</b>
+  {{ c.customer_name }} · retrait {{ c.jour }} à {{ c.heure }} · {{ c.total | centimes }} €<br>
+  {% for l in c.lignes %}{{ l.quantite }} × {{ l.nom }}{% if l.options %} ({{ l.options }}){% endif %}{{ ", " if not loop.last }}{% endfor %}
+  <a href="/admin/tenants/{{ c.tenant_id }}/commandes">Voir les commandes</a>
+</div>
+{% endfor %}
+
 {# Messages pris pendant l'appel. Placés HAUT et en jaune délibérément : ils portent un
    engagement pris au nom du restaurateur — quelqu'un attend un rappel. Un message non
    traité vaut moins qu'un message jamais pris, puisqu'il a en plus engagé la maison. #}

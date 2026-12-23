@@ -20,7 +20,7 @@ from openai import AsyncOpenAI
 
 from loguru import logger
 
-from . import (accord, connecteurs, db, disponibilite, essai, horloge, messages, notifications,
+from . import (a_emporter, accord, connecteurs, db, disponibilite, essai, horloge, messages, notifications,
                quotas, reservations, sms, tenants as fiches)
 from .tenants import Tenant
 
@@ -225,8 +225,14 @@ REGLE_ENREGISTREMENT = """- Le client refuse d'être enregistré : appelle stop_
 _client: AsyncOpenAI | None = None
 
 
-def _openai_tools() -> list[dict]:
-    """Convertit TOOLS (schéma neutre, aussi consommé tel quel par voice/bot.py)
+def outils_pour(tenant: Optional[Tenant]) -> list[dict]:
+    """Les outils offerts au téléphone pour cet établissement : `TOOLS`, et ceux de la
+    commande à emporter s'il l'a allumée (ASSISTANTE-210)."""
+    return TOOLS + a_emporter.OUTILS if tenant is not None and tenant.commandes_actives else TOOLS
+
+
+def _openai_tools(tenant: Optional[Tenant] = None) -> list[dict]:
+    """Convertit les outils (schéma neutre, aussi consommé tel quel par voice/bot.py)
     au format d'appel de fonctions OpenAI/OpenRouter."""
     return [
         {
@@ -237,13 +243,13 @@ def _openai_tools() -> list[dict]:
                 "parameters": tool["input_schema"],
             },
         }
-        for tool in TOOLS
+        for tool in outils_pour(tenant)
     ]
 
 
 def outils_sms() -> list[dict]:
     """Les outils du canal SMS : un SMS n'est pas enregistré, l'outil du refus
-    (ASSISTANTE-202) n'y a pas de sens."""
+    (ASSISTANTE-202) n'y a pas de sens. La commande à emporter ne se prend qu'à l'oral."""
     return [o for o in _openai_tools() if o["function"]["name"] != "stop_recording"]
 
 
@@ -320,7 +326,8 @@ def _calendrier(aujourdhui) -> str:
 
 
 def build_system_prompt(tenant: Tenant, appelant: Optional[str] = None,
-                        numero_masque: bool = False, demonstration: bool = False) -> str:
+                        numero_masque: bool = False, demonstration: bool = False,
+                        carte: Optional[list[dict]] = None) -> str:
     """Prompt système de l'assistante téléphonique.
 
     Il est ré-envoyé à CHAQUE tour : chaque phrase ajoutée se paie en latence et en
@@ -331,6 +338,8 @@ def build_system_prompt(tenant: Tenant, appelant: Optional[str] = None,
     (connecteurs : `dernier_nom`), ou None.
     `numero_masque` : l'appel n'a pas de numéro — il faut en demander un pour rappeler.
     `demonstration` : l'appel est un rappel demandé sur le site (app/rappel.py).
+    `carte` : la carte à emporter (`a_emporter.carte_du_prompt`) ; None, et le prompt est, au
+    caractère près, celui d'un établissement sans commandes.
     """
     numero = ("Le numéro est MASQUÉ : demande-le (voir « Appelant »)." if numero_masque
               else "Le numéro est DÉJÀ enregistré :\n   ne le demande pas.")
@@ -378,7 +387,7 @@ Un jour déjà passé désigne le prochain à venir. Une heure d'aujourd'hui dé
 se réserve pas : propose la suivante. Si la date reste ambiguë, fais préciser : « Samedi
 quinze août, c'est bien ça ? ».
 
-{disponibilite.section_prompt(getattr(tenant, 'opening_hours', None))}{_section_appelant(appelant)}{_section_numero_masque() if numero_masque else ""}{_section_demonstration(tenant) if demonstration else ""}# Réservation — dans l'ordre
+{disponibilite.section_prompt(getattr(tenant, 'opening_hours', None))}{_section_appelant(appelant)}{_section_numero_masque() if numero_masque else ""}{_section_demonstration(tenant) if demonstration else ""}{a_emporter.section_prompt(tenant, carte, numero_masque)}# Réservation — dans l'ordre
 1. Il te faut QUATRE informations : nom, date, heure, nombre de personnes. Demande
    celles qui manquent, une par une, SANS récapituler. Ce qui a été dit UNE
    fois est acquis, même après un refus : s'il change le jour, GARDE l'heure, le nombre
@@ -835,6 +844,9 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
             {"status": "recorded", "message_id": identifiant,
              "rappel_possible": bool((caller_number or "").strip() or rappel)},
             ensure_ascii=False)
+
+    if name in a_emporter.NOMS:
+        return await a_emporter.executer(tenant, name, tool_input, caller_number, call_id, echanges)
 
     if name not in OUTILS_DU_CARNET:
         return json.dumps({"error": f"outil inconnu: {name}"}, ensure_ascii=False)

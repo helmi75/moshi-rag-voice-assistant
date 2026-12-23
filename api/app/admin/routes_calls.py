@@ -4,7 +4,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from .. import calls, db, en_cours, messages, reservations, tenants
+from .. import calls, commandes, db, en_cours, messages, reservations, tenants
 from ..users import User
 from . import deps, presenters
 
@@ -36,7 +36,7 @@ def _pane_context(request: Request, call: dict) -> dict:
     les messages pris — c'est là qu'un rappel promis doit se voir."""
     view = presenters.call_view(call)
     resa = reservations.get_reservation(call["reservation_id"]) if call["reservation_id"] else None
-    return {"call": view, "reservation": resa,
+    return {"call": view, "reservation": resa, "commandes": commandes.de_l_appel(call["id"]),
             "messages": messages.messages_d_un_appel(call["id"]),
             "tenant": tenants.get_by_id(call["tenant_id"])}
 

@@ -16,6 +16,9 @@ from typing import Optional
 # Ce qui reconnaît un refus d'ici dans un résultat d'outil, même réencodé (accents échappés).
 _TRACE = "[nom], [jour], [heure]"
 
+# La même, pour une commande à emporter (ASSISTANTE-210).
+_TRACE_COMMANDE = "[plats], [total], [nom], [heure]"
+
 _FORMULES = re.compile(
     r"récapitul|c'est (?:bien )?(?:ça|cela|correct|exact)|\bconfirm|\btoujours\b"
     r"|\brecap|is that (?:right|correct|ok)|does that (?:sound|work)", re.IGNORECASE)
@@ -27,11 +30,18 @@ _ACQUIESCE = {"oui", "ouais", "ok", "okay", "d'accord", "hein", "euh", "hum", "m
 
 def _signature(demande: dict) -> str:
     """La demande refusée, en ASCII : le refus ne se lève que pour elle."""
+    if "total" in demande:
+        return f"(ref commande {demande['total']} {demande.get('time')})"
     return f"(ref {demande.get('date')} {demande.get('time')} {demande.get('party_size')})"
 
 
 def refus(demande: dict) -> str:
     """Ce que le modèle lit quand la table est refusée faute d'accord."""
+    if "total" in demande:
+        return ("Rien n'est enregistré : le client n'a pas encore répondu à un récapitulatif de cette "
+                "commande, avec ce total et cette heure. Ne dis pas qu'elle est faite. Ta réponse est "
+                f"cette seule question : « Je récapitule : {_TRACE_COMMANDE}, c'est bien ça ? » "
+                f"Tu rappelleras cet outil quand il aura dit oui. {_signature(demande)}")
     return ("Rien n'est enregistré : le client n'a pas encore répondu à un récapitulatif de cette "
             "réservation. Ne dis pas qu'elle est faite. Ta réponse est cette seule question : "
             f"« Je récapitule : {_TRACE}, [nombre de personnes], c'est bien ça ? » "
@@ -39,7 +49,7 @@ def refus(demande: dict) -> str:
 
 
 def est_un_refus(resultat) -> bool:
-    return _TRACE in str(resultat or "")
+    return any(trace in str(resultat or "") for trace in (_TRACE, _TRACE_COMMANDE))
 
 
 def question(demande: dict) -> str:
@@ -65,9 +75,14 @@ def _simple_acquiescement(texte: str) -> bool:
 
 
 def _dit_cette_demande(texte: str, demande: dict) -> bool:
-    """Cette heure, ce nombre, et pas un autre jour de la semaine."""
+    """Cette heure, ce nombre, et pas un autre jour de la semaine. Pour une commande :
+    cette heure et ce total."""
     from .llm import _JOURS_DITS, _mots, _non_dit
 
+    if "total" in demande:
+        from .a_emporter import heure_dite, total_dit
+
+        return total_dit(texte, demande["total"]) and heure_dite(texte, demande["time"])
     if not texte or _non_dit(demande, texte):
         return False
     jours = {_JOURS_DITS[mot] for mot in _mots(texte).split() if mot in _JOURS_DITS}

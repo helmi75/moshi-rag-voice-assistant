@@ -19,7 +19,8 @@ MOTIF = "annonce_sans_trace"
 # Les outils qui écrivent. Après l'un d'eux, « c'est enregistré » peut être vrai (une table
 # créée, modifiée, un message pris) : on ne signale pas. On préfère manquer un cas douteux
 # que crier au loup à chaque appel.
-_ECRIVENT = ("create_reservation", "modify_reservation", "cancel_reservation", "take_message")
+_ECRIVENT = ("create_reservation", "modify_reservation", "cancel_reservation", "take_message",
+             "create_order", "cancel_order")
 # Une réservation RETROUVÉE explique aussi « celle de vingt heures est bien enregistrée ».
 # Une recherche qui ne trouve rien, non : elle rend une liste vide, sans erreur.
 _RETROUVE = "find_reservation"
@@ -29,8 +30,8 @@ _RETROUVE = "find_reservation"
 # dans une autre langue n'est pas reconnue.
 _ANNONCE = re.compile(
     r"\bc'est (?:donc |bien |bon,? c'est )*(?:réservé|enregistré)\b"
-    r"|\b(?:réservation|table) (?:est|a été|a bien été) (?:donc |bien |désormais )*"
-    r"(?:réservée|enregistrée|confirmée|faite)\b"
+    r"|\b(?:réservation|table|commande) (?:est|a été|a bien été) (?:donc |bien |désormais )*"
+    r"(?:réservée|enregistrée|confirmée|faite|passée|validée)\b"
     r"|\bj'ai (?:donc |bien )*(?:réservé|enregistré)\b",
     re.IGNORECASE)
 # « Rien n'est réservé », « ce n'est pas enregistré » : le contraire d'une annonce. La
