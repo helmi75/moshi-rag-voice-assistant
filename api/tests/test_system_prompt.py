@@ -4,7 +4,7 @@ Le prompt est ré-envoyé à chaque tour d'appel : ce qu'on verrouille ici, ce s
 éléments dont l'absence casse un comportement observé au téléphone (date résolue,
 base de connaissances injectée, formats d'outils stricts). Aucun appel réseau.
 """
-from datetime import date
+from datetime import date, datetime
 
 from app import llm
 from app.tenants import Tenant
@@ -63,7 +63,6 @@ class TestBuildSystemPrompt:
 
     def test_l_heure_du_restaurant(self, monkeypatch):
         """Appel 104 : sans l'heure, elle a proposé treize heures à quinze heures."""
-        from datetime import datetime
 
         monkeypatch.setattr(llm, "maintenant",
                             lambda: datetime(2026, 9, 10, 15, 7, tzinfo=llm.FUSEAU))
@@ -126,7 +125,7 @@ class TestBuildSystemPrompt:
         [outil] = [o for o in llm.TOOLS if o["name"] == "take_message"]
         assert "JAMAIS parce que le client parle anglais" in outil["description"]
 
-    def test_reste_compact(self):
+    def test_reste_compact(self, monkeypatch):
         """Le prompt est renvoyé à chaque tour : au-delà, on paie en latence.
 
         Porté de 6 000 à 7 000 le 10/09/2026 pour les règles tirées des appels 100 à
@@ -140,7 +139,12 @@ class TestBuildSystemPrompt:
         un lundi au mardi (`test_jour_dit.py`). Porté à 7 750 le 05/12/2026 pour le refus
         de l'enregistrement (ASSISTANTE-202, environ 220 caractères) : c'est un droit de
         l'appelant, pas une règle de style, et le prompt était à 7 492. Le plafond reste là
-        pour que la prochaine règle se paie par une autre qu'on retire."""
+        pour que la prochaine règle se paie par une autre qu'on retire.
+
+        Mesuré à une date FIXE : « mercredi vingt-trois décembre » est plus long que « mardi
+        premier », et le test, vert le 22/12/2026, rougissait le 23 sans aucun changement."""
+        monkeypatch.setattr(llm, "maintenant",
+                            lambda: datetime(2026, 12, 22, 12, 0, tzinfo=llm.FUSEAU))
         assert len(llm.build_system_prompt(_tenant())) < 7750
 
 
