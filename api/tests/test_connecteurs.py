@@ -69,13 +69,14 @@ class TestLaMigration:
             conn = sqlite3.connect(chemin)
             for tid, valeur in zip(ids, ("resos", "resos_demo", None, "interne")):
                 conn.execute("UPDATE tenants SET booking_provider = ? WHERE id = ?", (valeur, tid))
-            # Rejouer à partir de v26, quel que soit le nombre de migrations venues après.
+            # Rejouer v26 SEULE : les suivantes ajoutent des colonnes, déjà là.
             v26 = next(n for n, script in enumerate(db._MIGRATIONS)
                        if "booking_provider IN ('resos', 'resos_demo')" in script)
             conn.execute(f"PRAGMA user_version = {v26}")
             conn.commit()
             conn.close()
-            db.init_db()
+            with patch.object(db, "_MIGRATIONS", db._MIGRATIONS[:v26 + 1]):
+                db.init_db()
             conn = sqlite3.connect(chemin)
             valeurs = [conn.execute("SELECT booking_provider FROM tenants WHERE id = ?", (tid,))
                        .fetchone()[0] for tid in ids]

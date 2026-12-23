@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Carte à emporter — {{ tenant.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Carte à emporter</h1>
+    <p class="lede">Les plats que l'assistante peut prendre en commande pour {{ tenant.name }}.
+       Un plat absent d'ici est refusé, et le total est calculé à partir de ces prix.</p>
+  </div>
+  {% if tenant.commandes_actives %}<span class="chip chip-good">Commandes allumées</span>
+  {% else %}<span class="chip chip-warn">Commandes éteintes</span>{% endif %}
+</div>
+{% include "carte/_carte.html" %}
+{% endblock %}

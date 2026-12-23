@@ -259,6 +259,13 @@ Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
 | P32 | Appels, sur un téléphone : toucher un appel au milieu de la liste (ASSISTANTE-136) | Sa fiche s'ouvre juste sous la ligne touchée, l'écran s'y cale ; sur ordinateur, la fiche reste à droite | |
 | P33 | Établissement dont le moteur est GPT-Live : Admin → Voix & accueil | « Marie — voix par défaut », sans liste de voix, sans aperçu à écouter, sans musique d'attente ; l'accueil reste modifiable et le texte prononcé est affiché. Un établissement sur la chaîne classique garde sa liste de voix (ASSISTANTE-133) | |
 
+## C bis. Commandes à emporter (ASSISTANTE-207)
+
+| # | Faire | Attendu | OK ? |
+|---|---|---|---|
+| K1 🤖 | Super-admin → un établissement → **Carte à emporter** → ajouter un plat avec options, le modifier, le marquer « Épuisé », le retirer (ASSISTANTE-208) | La carte suit à chaque fois ; un prix ou une option illisible est refusé sans perdre la saisie | |
+| K2 🤖 | Fiche établissement → « Commandes à emporter allumées », carte vide puis avec un plat | Refusé carte vide ; accepté ensuite, et le menu « Carte à emporter » apparaît chez le restaurateur | |
+
 ## S. En cas de panne : le renvoi vers le restaurant (ASSISTANTE-118)
 
 À faire **hors service** : pendant un essai, l'assistante ne prend aucun appel de

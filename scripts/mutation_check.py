@@ -41,6 +41,42 @@ class GardeFou:
 
 GARDE_FOUS = [
     GardeFou(
+        nom="Commandes : le prix vient de la carte",
+        fichier="api/app/carte.py",
+        avant='            "prix": article["prix"] + sum(o["supplement"] for o in options),',
+        apres='            "prix": demande.get("prix", article["prix"]),',
+        tests=["test_carte.py"],
+        k="total_vient_de_la_carte",
+        panne="le modèle, donc l'appelant, fixerait le prix de sa commande",
+    ),
+    GardeFou(
+        nom="Commandes : un plat hors carte est refusé",
+        fichier="api/app/carte.py",
+        avant="        article = connus.get(cle(demande.get(\"plat\")))",
+        apres="        article = connus.get(cle(demande.get(\"plat\"))) or articles[0]",
+        tests=["test_carte.py"],
+        k="ce_que_le_serveur_refuse",
+        panne="un plat inventé partirait en cuisine",
+    ),
+    GardeFou(
+        nom="Carte : un plat ne se modifie que dans son établissement",
+        fichier="api/app/carte.py",
+        avant="        if article_id is not None and all(a[\"id\"] != article_id for a in existants):",
+        apres="        if False:  # mutation",
+        tests=["test_carte.py"],
+        k="voisin",
+        panne="l'identifiant d'un plat du voisin effacerait ses options",
+    ),
+    GardeFou(
+        nom="Commandes : allumées par le super-admin seulement",
+        fichier="api/app/admin/routes_tenants.py",
+        avant="        champs[\"commandes_actives\"] = 1 if formulaire.get(\"commandes_actives\") else 0",
+        apres="        pass\n    if True:  # mutation\n        champs[\"commandes_actives\"] = 1 if formulaire.get(\"commandes_actives\") else 0",
+        tests=["test_carte.py"],
+        k="n_allume_pas",
+        panne="un restaurateur s'attribuerait une fonction qu'il n'a pas",
+    ),
+    GardeFou(
         nom="Voix hors catalogue → voix par défaut",
         fichier="api/app/voice/voices.py",
         avant="    return voix.id if voix is not None else default_id()",

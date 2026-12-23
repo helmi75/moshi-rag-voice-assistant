@@ -1,0 +1,27 @@
+<div class="plat{% if not a.disponible %} plat-epuise{% endif %}" id="plat-{{ a.id }}">
+  <div class="plat-corps">
+    <span class="plat-nom">{{ a.nom }}</span>
+    {# L'état n'est jamais porté par la seule mise en forme : le mot est écrit. #}
+    {% if not a.disponible %}<span class="chip chip-bad">Épuisé</span>{% endif %}
+    {% for g in a.groupes %}
+    <small class="muted">{{ g.nom }}{% if g.obligatoire %} (obligatoire){% endif %} :
+      {% for o in g.choix %}{{ o.nom }}{% if o.supplement %} +{{ o.supplement | centimes }} €{% endif %}{{ ", " if not loop.last }}{% endfor %}</small>
+    {% endfor %}
+  </div>
+  <span class="plat-prix">{{ a.prix | centimes }} €</span>
+  <div class="plat-actions">
+    <button type="button" class="secondary"
+            hx-post="/admin/tenants/{{ tenant.id }}/carte/{{ a.id }}/disponible"
+            hx-vals='{"disponible": "{{ 0 if a.disponible else 1 }}"}'
+            hx-target="#carte" hx-swap="outerHTML"
+            aria-label="{{ a.nom }} : {{ 'marquer épuisé' if a.disponible else 'remettre en vente' }}">
+      {{- "Épuisé" if a.disponible else "Remettre en vente" -}}</button>
+    <button type="button" class="secondary" aria-label="Modifier {{ a.nom }}"
+            hx-get="/admin/tenants/{{ tenant.id }}/carte/{{ a.id }}/modifier"
+            hx-target="#plat-{{ a.id }}" hx-swap="outerHTML">Modifier</button>
+    <button type="button" class="secondary" aria-label="Retirer {{ a.nom }}"
+            hx-post="/admin/tenants/{{ tenant.id }}/carte/{{ a.id }}/supprimer"
+            hx-confirm="Retirer « {{ a.nom }} » de la carte ? Pour une rupture d'un soir, « Épuisé » suffit."
+            hx-target="#carte" hx-swap="outerHTML">Retirer</button>
+  </div>
+</div>

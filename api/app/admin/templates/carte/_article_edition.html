@@ -1,0 +1,28 @@
+<div class="plat plat-edition"{% if a %} id="plat-{{ a.id }}"{% endif %}>
+  <form hx-post="/admin/tenants/{{ tenant.id }}/carte{% if a %}/{{ a.id }}{% endif %}"
+        hx-target="#carte" hx-swap="outerHTML">
+    {% if erreur %}<p role="alert">{{ erreur }}</p>{% endif %}
+    <div class="form-grid">
+      <label>Plat
+        <input name="nom" required maxlength="{{ NOM_MAX }}" value="{{ v.nom }}" placeholder="Pizza margherita">
+      </label>
+      <label>Prix (€)
+        <input name="prix" required inputmode="decimal" value="{{ v.prix }}" placeholder="12,50">
+      </label>
+      <label>Catégorie
+        <input name="categorie" maxlength="{{ CATEGORIE_MAX }}" value="{{ v.categorie }}"
+               list="categories-carte" placeholder="Pizzas">
+        <datalist id="categories-carte">{% for c in categories %}<option value="{{ c }}"></option>{% endfor %}</datalist>
+      </label>
+    </div>
+    <label>Options <small class="muted">(facultatif, un groupe par ligne)</small>
+      <textarea name="options" rows="3" placeholder="Cuisson (obligatoire) : saignant ; à point ; bien cuit&#10;Suppléments : fromage +1,50 ; bacon +2">{{ v.options }}</textarea>
+    </label>
+    <div class="plat-actions">
+      <button type="submit">Enregistrer</button>
+      <button type="button" class="secondary"
+              hx-get="/admin/tenants/{{ tenant.id }}/carte/{{ a.id if a else 'annuler' }}"
+              hx-target="closest .plat" hx-swap="outerHTML">Annuler</button>
+    </div>
+  </form>
+</div>

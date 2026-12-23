@@ -416,6 +416,69 @@ UPDATE calls SET sms_envoyes = 1 WHERE cout_sms > 0;
 UPDATE tenants SET booking_provider = 'interne'
 WHERE booking_provider IN ('resos', 'resos_demo');
 """,
+    # v27 — ASSISTANTE-208 : commandes à emporter. Éteint partout (DEFAULT 0). Montants en
+    #  CENTIMES. Une ligne de commande copie le nom et le prix de la carte : elle ne renvoie
+    #  pas au plat, qui peut changer ou disparaître. `numero` : le numéro du jour, en cuisine.
+    """
+ALTER TABLE tenants ADD COLUMN commandes_actives INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tenants ADD COLUMN commandes_delai_min INTEGER NOT NULL DEFAULT 20;
+ALTER TABLE tenants ADD COLUMN commandes_pause INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS carte_articles (
+    id INTEGER PRIMARY KEY,
+    tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    categorie TEXT NOT NULL,
+    nom TEXT NOT NULL,
+    prix INTEGER NOT NULL,
+    disponible INTEGER NOT NULL DEFAULT 1,
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_carte_articles_tenant ON carte_articles(tenant_id, position);
+
+CREATE TABLE IF NOT EXISTS carte_options (
+    id INTEGER PRIMARY KEY,
+    article_id INTEGER NOT NULL REFERENCES carte_articles(id) ON DELETE CASCADE,
+    groupe TEXT NOT NULL,
+    nom TEXT NOT NULL,
+    supplement INTEGER NOT NULL DEFAULT 0,
+    obligatoire INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_carte_options_article ON carte_options(article_id);
+
+CREATE TABLE IF NOT EXISTS commandes (
+    id INTEGER PRIMARY KEY,
+    tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    call_id INTEGER REFERENCES calls(id) ON DELETE SET NULL,
+    numero INTEGER NOT NULL,
+    customer_name TEXT NOT NULL,
+    customer_phone TEXT,
+    numero_rappel TEXT,
+    jour TEXT NOT NULL,
+    heure TEXT NOT NULL,
+    statut TEXT NOT NULL DEFAULT 'nouvelle'
+        CHECK (statut IN ('nouvelle', 'en_preparation', 'terminee')),
+    total INTEGER NOT NULL,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    en_preparation_at TEXT,
+    terminee_at TEXT,
+    cancelled_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_commandes_jour ON commandes(tenant_id, jour, numero);
+CREATE INDEX IF NOT EXISTS idx_commandes_telephone ON commandes(customer_phone);
+CREATE INDEX IF NOT EXISTS idx_commandes_appel ON commandes(call_id);
+
+CREATE TABLE IF NOT EXISTS commande_lignes (
+    id INTEGER PRIMARY KEY,
+    commande_id INTEGER NOT NULL REFERENCES commandes(id) ON DELETE CASCADE,
+    nom TEXT NOT NULL,
+    quantite INTEGER NOT NULL,
+    prix INTEGER NOT NULL,
+    options TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_commande_lignes_commande ON commande_lignes(commande_id);
+""",
 ]
 
 
