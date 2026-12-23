@@ -9,13 +9,13 @@ Rien de ce module ne sert un établissement dont l'option est éteinte : ses out
 prompt restent, au caractère près, ceux d'avant.
 """
 import json
-import re
 from datetime import datetime, timedelta
 from typing import Optional
 
 from loguru import logger
 
 from . import accord, carte, commandes, db, notifications, tenants as fiches
+from .dits import en_lettres
 from .tenants import Tenant
 
 _ARTICLES = {
@@ -145,48 +145,12 @@ Carte à emporter, prix en euros :
 
 # --- Dire un total et une heure -----------------------------------------------------------
 
-_UNITES = ("zéro un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze "
-           "quinze seize dix-sept dix-huit dix-neuf").split()
-_DIZAINES = {2: "vingt", 3: "trente", 4: "quarante", 5: "cinquante", 6: "soixante", 7: "soixante",
-             8: "quatre-vingt", 9: "quatre-vingt"}
-_UNITS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
-          "fifteen sixteen seventeen eighteen nineteen").split()
-_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
-
-
-def en_lettres(n: int) -> str:
-    """31 → « trente et un ». Au-delà de 999, les chiffres."""
-    if n < 20:
-        return _UNITES[n]
-    if n < 100:
-        dizaine, unite = divmod(n, 10)
-        if dizaine in (7, 9):
-            unite += 10
-        if not unite:
-            return _DIZAINES[dizaine] + ("s" if dizaine == 8 else "")
-        lien = " et " if unite in (1, 11) and dizaine < 8 else "-"
-        return f"{_DIZAINES[dizaine]}{lien}{_UNITES[unite]}"
-    if n < 1000:
-        centaine, reste = divmod(n, 100)
-        tete = "cent" if centaine == 1 else f"{_UNITES[centaine]} cent" + ("" if reste else "s")
-        return f"{tete} {en_lettres(reste)}" if reste else tete
-    return str(n)
-
-
-def _en_anglais(n: int) -> str:
-    if n < 20:
-        return _UNITS[n]
-    if n < 100:
-        return _TENS[n // 10] + (f" {_UNITS[n % 10]}" if n % 10 else "")
-    if n < 1000:
-        return f"{_UNITS[n // 100]} hundred" + (f" and {_en_anglais(n % 100)}" if n % 100 else "")
-    return str(n)
-
 
 def total_en_clair(total: int) -> str:
-    """3150 → « trente et un euros cinquante »."""
+    """3150 → « trente et un euros cinquante », 905 → « neuf euros zéro cinq »."""
     euros, reste = divmod(total, 100)
-    return f"{en_lettres(euros)} euro{'s' if euros > 1 else ''}" + (f" {en_lettres(reste)}" if reste else "")
+    zero = "zéro " if 0 < reste < 10 else ""
+    return f"{en_lettres(euros)} euro{'s' if euros > 1 else ''}" + (f" {zero}{en_lettres(reste)}" if reste else "")
 
 
 def _heure_en_clair(heure: str) -> str:
@@ -196,60 +160,6 @@ def _heure_en_clair(heure: str) -> str:
     tete = "minuit" if h == 0 else "midi" if h == 12 else ("une heure" if h == 1 else
            "vingt et une heures" if h == 21 else f"{en_lettres(h)} heures")
     return tete + (f" {en_lettres(m)}" if m else "")
-
-
-def total_dit(texte: str, total: int) -> bool:
-    """Ce total a-t-il été prononcé ? En lettres ou en chiffres (GPT-Live transcrit « 31,50 € »),
-    en français ou en anglais. « Vingt heures » n'est pas « vingt euros »."""
-    from .llm import _mots
-
-    def simple(mots) -> str:
-        return " ".join(_mots(mots).replace(" and ", " ").replace(" et ", " ").split())
-
-    # « 31.50 » et « 31,50 » deviennent « 31 50 » ; le signe, lui, doit rester un mot.
-    dit = f" {simple(texte.replace('€', ' euros '))} "
-    euros, reste = divmod(total, 100)
-    centimes = "|".join(sorted({simple(f(reste)) for f in (en_lettres, _en_anglais)} | {f"{reste:02d}"}
-                               | ({f"zéro {en_lettres(reste)}"} if reste < 10 else set())))
-    for forme in {simple(f(euros)) for f in (en_lettres, _en_anglais, str)}:
-        # Pas « trente et un » au bout de « cent trente et un ».
-        debut = rf"(?<! cent)(?<! cents)(?<! hundred) {forme}"
-        if reste:
-            motif = rf"{debut} (?:euros? (?:{centimes}) |(?:{centimes}) euro)"
-        else:
-            motif = rf"{debut}(?: 00)? euros? (?!(?:{_CENTIMES_DITS}) )"
-        if re.search(motif, dit):
-            return True
-    return False
-
-
-def heure_dite(texte: str, heure: str) -> bool:
-    """Cette heure de retrait a-t-elle été prononcée ? L'heure ronde suffit, les minutes se
-    transcrivent mal. Cherchée AVEC le mot « heure » en français : « vingt-trois euros » n'est
-    pas vingt heures, et le total est dans la même phrase."""
-    from .llm import _mots
-
-    mots = _mots(texte).replace(" et ", " ")
-    h, m = (int(x) for x in heure.split(":"))
-    if (h == 12 and re.search(" (?:midi|noon) ", mots)) or (h == 0 and re.search(" (?:minuit|midnight) ", mots)):
-        return True
-    possibles = {h, h - 12 if h > 12 else h}
-    if m >= 30 and re.search(" (?:moins|to) ", mots):      # « huit heures moins le quart »
-        possibles |= {(p + 1) % 24 for p in possibles}
-    for p in possibles:
-        lettres = " ".join(_mots(en_lettres(p)).replace(" et ", " ").split())
-        # Pas la fin d'un autre nombre : « vingt-DEUX heures ».
-        if re.search(rf"(?<! vingt) (?:{lettres}|{lettres}e|{p}) heures? | 0?{p} ?(?:h|:) ?[0-9]{{0,2}} ", mots):
-            return True
-        if re.search(rf" {_en_anglais(p)} (?!euro)", mots) and re.search(
-                " (?:ready|pick|right|correct|at|around|for|p m|pm) ", mots):
-            return True
-    return False
-
-
-# « Trente et un euros CINQUANTE » n'est pas trente et un euros.
-_CENTIMES_DITS = r"[1-9]\d|" + "|".join(
-    f(n) for n in range(10, 100, 5) for f in (en_lettres, _en_anglais)).replace("-", " ").replace(" et ", " ")
 
 
 def recapitulatif(lignes: list[dict], total: int, heure: str, nom: Optional[str]) -> str:
@@ -280,7 +190,7 @@ def _heure_de_retrait(tenant: Tenant, demandee, tolerance: int) -> tuple[str, st
         except ValueError:
             return "", "", "Heure de retrait illisible : format HH:MM."
         creneau = instant.replace(hour=heure.hour, minute=heure.minute, second=0, microsecond=0)
-        if creneau < instant - timedelta(hours=12) and creneau.hour < 5:
+        if creneau < instant and creneau.hour < 5 <= instant.hour:   # « minuit et demi », ce soir
             creneau += timedelta(days=1)
         limite = instant.replace(second=0, microsecond=0) + timedelta(
             minutes=tenant.commandes_delai_min - tolerance)
@@ -302,11 +212,16 @@ def _refus(message: str, **suite) -> str:
     return json.dumps({"error": message, **suite}, ensure_ascii=False)
 
 
+def _entier(n):
+    """2.0 vaut 2 : certains modèles écrivent leurs nombres ainsi."""
+    return int(n) if isinstance(n, float) and n.is_integer() else n
+
+
 def _demandes(articles) -> list[dict]:
     """Les plats du modèle, au format de `carte.chiffrer`. Un prix qu'il glisserait se perd ici."""
     if not isinstance(articles, list):
         return []
-    return [{"plat": a.get("dish"), "quantite": a.get("quantity", 1), "options": a.get("options"),
+    return [{"plat": a.get("dish"), "quantite": _entier(a.get("quantity", 1)), "options": a.get("options"),
              "note": a.get("note")} if isinstance(a, dict) else a for a in articles]
 
 
@@ -342,7 +257,7 @@ async def _verifier(tenant: Tenant, tool_input: dict) -> str:
         {"status": "ok", "total_euros": carte.euros(total), "time": heure,
          "recapitulatif": recapitulatif(lignes, total, heure, nom),
          "consigne": ("Rien n'est enregistré. " + ("" if nom else "Demande d'abord le nom. ")
-                      + "Dis ce récapitulatif au client, avec ce total et cette heure, attends son "
+                      + "Dis ce récapitulatif au client, DANS SA LANGUE, avec ce total et cette heure, attends son "
                       "oui, puis appelle create_order avec les mêmes plats et cette heure.")},
         ensure_ascii=False)
 
@@ -363,7 +278,8 @@ async def _creer(tenant: Tenant, tool_input: dict, caller_number: Optional[str],
         return _refus(refus)
     # Le total vaut pour toute la commande : un plat ajouté ou oublié depuis le récapitulatif
     # le change, et le client n'a pas dit oui à celui-là.
-    demande = {"customer_name": nom, "time": heure, "total": total}
+    demande = {"customer_name": nom, "time": heure, "total": total,
+               "plats": [ligne["nom"] for ligne in lignes]}
     if not accord.donne(echanges, demande):
         return _refus(accord.refus(demande), recapitulatif=recapitulatif(lignes, total, heure, nom))
     rappel, refus = _numero_de_rappel(tool_input, caller_number)
@@ -385,7 +301,7 @@ async def _creer(tenant: Tenant, tool_input: dict, caller_number: Optional[str],
     logger.info(f"commande n° {commande['numero']} enregistrée pour l'établissement {tenant.id}")
     return json.dumps(
         {"status": "confirmed", "order_number": commande["numero"], "time": heure,
-         "consigne": f"Dis : « C'est enregistré, au nom de {commande['customer_name']}, prêt vers "
+         "consigne": f"Dis, dans la langue du client : « C'est enregistré, au nom de {commande['customer_name']}, prêt vers "
                      f"{_heure_en_clair(heure)}. Vous réglez sur place. »"}, ensure_ascii=False)
 
 
@@ -396,8 +312,13 @@ async def _annuler(tenant: Tenant, tool_input: dict, caller_number: Optional[str
     siennes = await db.hors_boucle(commandes.de_l_appelant, tenant.id,
                                    (caller_number or "").strip() or None, call_id)
     voulu = str(tool_input.get("order_number") or "").strip()
-    if voulu and len(siennes) > 1:
-        siennes = [c for c in siennes if str(c["numero"]) == voulu]
+    if voulu and siennes:
+        nommees = [c for c in siennes if str(c["numero"]) == voulu]
+        if not nommees and len(siennes) == 1:
+            return _refus(f"Ce numéro n'a pas de commande n° {voulu}. La seule en cours est la n° "
+                          f"{siennes[0]['numero']}, pour {siennes[0]['heure']} : demande si c'est bien "
+                          "celle-là avant de l'annuler.")
+        siennes = nommees or siennes
     if not siennes:
         return _refus("Aucune commande en cours à ce numéro. Ne prétends pas l'avoir trouvée ; "
                       "propose un message.")

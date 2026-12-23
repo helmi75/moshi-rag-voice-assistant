@@ -31,7 +31,9 @@ _RETROUVE = "find_reservation"
 _ANNONCE = re.compile(
     r"\bc'est (?:donc |bien |bon,? c'est )*(?:réservé|enregistré)\b"
     r"|\b(?:réservation|table|commande) (?:est|a été|a bien été) (?:donc |bien |désormais )*"
-    r"(?:réservée|enregistrée|confirmée|faite|passée|validée)\b"
+    r"(?:réservée|enregistrée|confirmée|faite)\b"
+    # Une commande se « passe » ; une réservation « passée » est une réservation d'hier.
+    r"|\bcommande (?:est|a été|a bien été) (?:donc |bien |désormais )*(?:passée|validée)\b"
     r"|\bj'ai (?:donc |bien )*(?:réservé|enregistré)\b",
     re.IGNORECASE)
 # « Rien n'est réservé », « ce n'est pas enregistré » : le contraire d'une annonce. La
@@ -73,23 +75,34 @@ def ecritures(outils_appeles) -> list[str]:
 
 def expliquee(outils_appeles) -> bool:
     """Un outil a-t-il, pendant l'appel, écrit quelque chose ou retrouvé une réservation ?"""
+    return _etat(outils_appeles)[0]
+
+
+def _etat(outils_appeles) -> tuple[bool, int]:
+    """(une écriture explique une annonce, tour depuis lequel plus rien ne l'explique).
+
+    Changer une commande, c'est l'annuler puis en créer une autre : si la seconde est refusée,
+    il ne reste RIEN, et l'annulation n'explique pas « c'est enregistré »."""
+    faite, annulee, depuis = False, False, 0
     for outil in outils_appeles or []:
         if not isinstance(outil, dict):
             continue
-        rendu = _rendu(outil.get("resultat"))
+        nom, rendu = outil.get("nom"), _rendu(outil.get("resultat"))
         if rendu is None:
-            continue
-        if outil.get("nom") in _ECRIVENT or (outil.get("nom") == _RETROUVE and rendu.get("reservations")):
-            return True
-    return False
+            if nom == "create_order" and annulee:
+                faite, depuis = False, int(outil.get("tour") or 0)
+        elif nom in _ECRIVENT or (nom == _RETROUVE and rendu.get("reservations")):
+            faite, annulee = True, nom == "cancel_order"
+    return faite, depuis
 
 
 def sans_trace(transcription, outils_appeles) -> Optional[str]:
     """La phrase par laquelle l'assistante a annoncé un enregistrement que rien n'explique
     dans ce que les outils ont fait pendant l'appel. None quand tout concorde."""
-    if expliquee(outils_appeles):
+    faite, depuis = _etat(outils_appeles)
+    if faite:
         return None
-    for tour in transcription or []:
+    for tour in (transcription or [])[depuis:]:
         if isinstance(tour, dict) and tour.get("role") == "assistant":
             phrase = phrase_d_annonce(tour.get("content"))
             if phrase:

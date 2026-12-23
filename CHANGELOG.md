@@ -16,7 +16,10 @@
   allumée** : ailleurs, le prompt et les outils n'ont pas changé d'un caractère.
 - Le serveur décide : plat absent ou épuisé, option obligatoire manquante, heure trop tôt ou
   hors horaires, commandes suspendues (même en cours d'appel), doublon. Le prix vient de la carte.
-- Pas de commande sans un récapitulatif qui porte **le total et l'heure**, suivi d'une réponse.
+- Pas de commande sans un récapitulatif qui porte **les plats, le total et l'heure**, suivi d'une
+  réponse. Les nombres dits sont lus en entier (`dits.py`), en français et en anglais.
+- Une commande prise ce soir pour après minuit s'affiche tout de suite en cuisine.
+- « Commandes à emporter » parmi les filtres des appels.
 - Annulation par le client depuis le même numéro, tant que la cuisine n'a pas commencé.
 - E-mails « Nouvelle commande » et « Commande annulée », commande affichée dans la fiche d'appel.
 - Recette automatique : six scénarios (K6 à K11), à l'étage 1 seulement.
@@ -26,6 +29,8 @@
   carte et 0,74 s (1,21 s au pire) avec 150 plats ; 0,0009 $ contre 0,0019 $ par réponse.
 
 ### Limites
+- Changer seulement une option sans changer le prix (« à point » au lieu de « saignant ») n'exige
+  pas un nouveau récapitulatif : le serveur contrôle les plats, le total et l'heure.
 - Pas de commande par SMS, ni pour un autre jour : Marie prend un message.
 
 ## Non publiée — L'écran des commandes (23/12/2026, ASSISTANTE-209)

@@ -445,7 +445,8 @@ A_COMMANDE = "EXISTS (SELECT 1 FROM commandes c WHERE c.call_id = calls.id)"
 OUTCOME_FILTERS = {
     "reservation": A_RESERVE,
     "failed": "status = 'failed'",
-    "info": f"NOT {A_RESERVE} AND status = 'completed'",
+    "commande": A_COMMANDE,
+    "info": f"NOT {A_RESERVE} AND NOT {A_COMMANDE} AND status = 'completed'",
     # Un rappel a été promis à l'appelant. Sans ce filtre, ces appels se noyaient dans
     # « info », au même titre qu'une question d'horaires — et le restaurateur n'avait
     # aucun moyen de savoir qu'on s'était engagé en son nom.

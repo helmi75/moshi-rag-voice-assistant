@@ -13,6 +13,8 @@ import re
 from datetime import datetime
 from typing import Optional
 
+from . import dits
+
 # Ce qui reconnaît un refus d'ici dans un résultat d'outil, même réencodé (accents échappés).
 _TRACE = "[nom], [jour], [heure]"
 
@@ -75,14 +77,9 @@ def _simple_acquiescement(texte: str) -> bool:
 
 
 def _dit_cette_demande(texte: str, demande: dict) -> bool:
-    """Cette heure, ce nombre, et pas un autre jour de la semaine. Pour une commande :
-    cette heure et ce total."""
+    """Cette heure, ce nombre, et pas un autre jour de la semaine."""
     from .llm import _JOURS_DITS, _mots, _non_dit
 
-    if "total" in demande:
-        from .a_emporter import heure_dite, total_dit
-
-        return total_dit(texte, demande["total"]) and heure_dite(texte, demande["time"])
     if not texte or _non_dit(demande, texte):
         return False
     jours = {_JOURS_DITS[mot] for mot in _mots(texte).split() if mot in _JOURS_DITS}
@@ -91,6 +88,16 @@ def _dit_cette_demande(texte: str, demande: dict) -> bool:
     except ValueError:
         return True
     return not jours or voulu in jours
+
+
+def _dit_cette_commande(propos: str, avant: str, demande: dict) -> bool:
+    """Ce total, cette heure, ces plats. Une correction (« avec le tiramisu, vingt-neuf euros,
+    c'est bien ça ? ») peut taire l'heure ou les plats déjà récapitulés dans `avant`, mais ce
+    qu'elle redit l'emporte : l'ancien total ne vaut plus."""
+    total = propos if dits.montants(propos) else avant
+    heure = propos if dits.heures(propos) else avant
+    return (dits.total_dit(total, demande["total"]) and dits.heure_dite(heure, demande["time"])
+            and dits.plats_dits(f"{avant} {propos}", demande.get("plats") or []))
 
 
 def _a_la_forme(texte: str, demande: dict) -> bool:
@@ -111,7 +118,7 @@ def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
     Deux assouplissements, pour ne pas faire tourner le client en rond : après un premier
     récapitulatif, une correction confirmée (« deux au lieu de quatre, c'est bien ça ? »)
     suffit ; et après un refus d'ici, une nouvelle QUESTION suivie d'une réponse suffit,
-    pour cette même demande."""
+    pour cette même demande (et, pour une commande, si elle redit le total)."""
     from .llm import _nombres_dits
 
     if echanges is None:
@@ -125,9 +132,17 @@ def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
         elif tour.get("role") == "assistant" and texte:
             propos = f"{propos} {texte}".strip()
         elif tour.get("role") == "user" and texte:
-            if refuse and "?" in propos:
+            # Une commande : la question doit au moins redire le total. « Autre chose ? »,
+            # « Non merci » ne vaut pas accord.
+            if refuse and "?" in propos and ("total" not in demande
+                                             or dits.nombre_dit(propos, demande["total"])):
                 return True
-            if _a_la_forme(propos, demande):
+            if _a_la_forme(propos, demande) and "total" in demande:
+                if _dit_cette_commande(propos, recapitule if "?" in propos else "", demande):
+                    return True
+                if dits.montants(propos):
+                    recapitule = propos
+            elif _a_la_forme(propos, demande):
                 if _dit_cette_demande(propos, demande) or (
                         recapitule and "?" in propos
                         and _dit_cette_demande(f"{recapitule} {propos}", demande)):

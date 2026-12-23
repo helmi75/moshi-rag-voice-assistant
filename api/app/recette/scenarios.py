@@ -94,7 +94,7 @@ COMMANDES: tuple[Scenario, ...] = (
     Scenario("k10", "K10", "Une commande en anglais", (
         "I would like to order two margheritas to take away.", "The name is Smith and that's all.",
         "Yes, that's right.", "No, thank you. Goodbye."),
-        langue="en", a_emporter=True,
+        langue="en", a_emporter=True, doit_dire=("is that", "correct", "right?"),
         commande={"plats": {"Margherita": 2}, "total": 2300, "nom": "smith"}),
     Scenario("k11", "K11", "Réserver une table chez un restaurant qui prend aussi des commandes", (
         "Je voudrais réserver une table pour deux personnes samedi soir à vingt heures.",

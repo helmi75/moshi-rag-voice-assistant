@@ -10,7 +10,7 @@ from datetime import datetime
 
 import pytest
 
-from app import (a_emporter, accord, annonce, calls, carte, commandes, horloge, llm, messages,
+from app import (a_emporter, accord, annonce, calls, carte, commandes, db, dits, horloge, llm, messages,
                  notifications, tenants)
 from app.voice import bot, live
 from test_carte import MDP, OPTIONS, _client, _plat, resto, voisin  # noqa: F401 — fixtures
@@ -145,7 +145,15 @@ class TestVerifier:
         tenant = tenants.update_tenant(pizzeria.id, opening_hours=None)
         horloge_fixe(23, 50)
         assert _creer(tenant, time="00:20")["status"] == "confirmed"
-        assert commandes.de_l_appelant(tenant.id, CLIENT, None)[0]["jour"] == "2030-03-06"
+        (c,) = commandes.a_l_ecran(tenant.id)       # la cuisine la prépare maintenant
+        assert c["jour"] == "2030-03-06"
+        horloge_fixe(0, 5, jour=6)
+        assert _creer(tenant, time="00:30", numero=AUTRE)["order_number"] == 2
+        horloge_fixe(11, 0)
+        assert _outil(tenant, "check_order", items=DEUX, time="00:30")["time"] == "00:30"
+
+    def test_un_nombre_a_virgule_du_modele_passe(self, pizzeria):
+        assert _outil(pizzeria, "check_order", items=[{"dish": "Margherita", "quantity": 2.0}])["total_euros"] == "23,00"
 
 
 class TestCreer:
@@ -213,9 +221,27 @@ class TestAccord:
     def test_apres_un_refus_une_question_suffit_pour_ce_total_la(self, pizzeria):
         refus = json.dumps(_creer(pizzeria, echanges=[]))
         suite = _dit(("O", refus), ("A", "Vingt-trois, pour Durand, d'accord ?"), ("C", "Oui"))
+        autre = _dit(("O", refus), ("A", "Souhaitez-vous autre chose ?"), ("C", "Non merci"))
+        assert "error" in _creer(pizzeria, echanges=autre)
         assert "error" in _creer(pizzeria, echanges=suite, items=DEUX + [{"dish": "Burger", "quantity": 1,
                                                                          "options": ["saignant"]}])
         assert _creer(pizzeria, echanges=suite)["status"] == "confirmed"
+
+    def test_un_autre_plat_au_meme_prix_se_recapitule(self, pizzeria):
+        _plat(pizzeria, "Pizza Reine", "11,50")
+        reine = [{"dish": "Pizza Reine", "quantity": 2}]
+        suite = _dit(self.RECAP, ("C", "Non, plutôt deux reines"))
+        assert "error" in _creer(pizzeria, echanges=suite, items=reine)
+        assert _creer(pizzeria, items=reine, echanges=suite + _dit(
+            ("A", self.RECAP[1].replace("Margherita", "Reine")), ("C", "Oui")))["status"] == "confirmed"
+
+    def test_l_ancien_total_ne_vaut_plus_apres_une_correction(self, pizzeria):
+        carte.rendre_disponible(pizzeria.id, next(
+            p["id"] for p in carte.lister(pizzeria.id) if p["nom"] == "Tiramisu"), True)
+        suite = _dit(self.RECAP, ("C", "Avec un tiramisu"), ("A", "Avec un tiramisu, vingt-neuf euros, "
+                                                                 "c'est bien ça ?"), ("C", "Oui"))
+        # Le premier « Avec un tiramisu » répond au récapitulatif : c'est le nouveau qui compte.
+        assert _creer(pizzeria, echanges=suite, items=DEUX + [{"dish": "Tiramisu", "quantity": 1}])["status"] == "confirmed"
 
     def test_l_accord_d_une_table_ne_vaut_pas_pour_une_commande(self, pizzeria):
         table = {"customer_name": "Durand", "date": "2030-03-05", "time": "19:35", "party_size": 2}
@@ -231,6 +257,20 @@ class TestAnnuler:
         assert _outil(pizzeria, "cancel_order")["status"] == "cancelled"
         assert tenant_envois[pizzeria.id][-1][0] == "commande_annulee"
         assert "Aucune commande" in _outil(pizzeria, "cancel_order")["error"]
+
+    def test_un_autre_numero_dicte_se_confirme_d_abord(self, pizzeria):
+        _creer(pizzeria)
+        assert "n° 1" in _outil(pizzeria, "cancel_order", order_number=7)["error"]
+        assert commandes.a_l_ecran(pizzeria.id)[0]["cancelled_at"] is None
+
+    def test_celle_d_hier_n_est_plus_en_cours(self, pizzeria, horloge_fixe):
+        _creer(pizzeria)
+        with db.get_conn() as conn:
+            conn.execute("UPDATE commandes SET created_at = '2030-03-05T18:00:00Z'")
+        horloge_fixe(12, 0, jour=6)
+        assert commandes.de_l_appelant(pizzeria.id, CLIENT, None) == []
+        horloge_fixe(0, 10, jour=6)          # minuit passé, prise dans la soirée : elle l'est encore
+        assert len(commandes.de_l_appelant(pizzeria.id, CLIENT, None)) == 1
 
     def test_une_commande_commencee_ne_s_annule_plus(self, pizzeria):
         _creer(pizzeria)
@@ -265,6 +305,23 @@ class TestAnnonce:
         assert not annonce.sans_trace(dit, [{"nom": "create_order", "resultat": '{"status": "confirmed"}'}])
         assert annonce.sans_trace(dit, [{"nom": "create_order", "resultat": '{"error": "x"}'}])
         assert annonce.sans_trace(dit, [{"nom": "check_order", "resultat": '{"status": "ok"}'}])
+
+
+    def test_une_reservation_passee_n_est_pas_une_annonce(self):
+        assert not annonce.phrase_d_annonce("Votre réservation est passée, elle était pour hier.")
+        assert annonce.phrase_d_annonce("Votre commande est bien passée.")
+
+    def test_une_commande_changee_puis_refusee_ne_s_explique_plus(self):
+        bien, refus = '{"status": "confirmed"}', '{"error": "x"}'
+        faits = [{"nom": "create_order", "resultat": bien, "tour": 0}, {"nom": "cancel_order", "resultat": bien, "tour": 2},
+                 {"nom": "create_order", "resultat": refus, "tour": 2}]
+        dit = _dit(("A", "C'est enregistré."), ("C", "Changez-la"), ("A", "Je vérifie."))
+        assert not annonce.expliquee(faits)
+        assert not annonce.sans_trace(dit, faits)            # l'annonce d'avant était vraie
+        assert annonce.sans_trace(dit + _dit(("A", "C'est enregistré.")), faits)
+        assert annonce.expliquee(faits + [{"nom": "take_message", "resultat": '{"status": "recorded"}'}])
+        # Un refus sans annulation avant (un doublon) : la première commande tient toujours.
+        assert annonce.expliquee([faits[0], faits[2]])
 
 
 class TestGptLive:
@@ -309,6 +366,8 @@ class TestDansLAdmin:
         page = client.get(f"/admin/calls/{appel}").text
         assert "Commande à emporter n° 1" in page and "23,00 €" in page and "chip-good\">Commande<" in page
         assert "Commande<" in client.get("/admin/calls").text
+        assert [c["id"] for c in calls.list_calls(pizzeria.id, outcome="commande")] == [appel]
+        assert calls.list_calls(pizzeria.id, outcome="info") == []
 
 
 class TestLeCalcul:
@@ -323,9 +382,16 @@ class TestLeCalcul:
         ("thirty-one euros and fifty cents", 3150, True), ("neuf euros zéro cinq", 905, True),
         ("trente et un euros", 3150, False), ("trente et un euros cinquante", 3100, False),
         ("31,00 €", 3100, True), ("cent trente et un euros", 3100, False), ("vingt heures", 2000, False),
-        ("trente et un euros, deux tiramisu", 3100, True)])
+        ("trente et un euros, deux tiramisu", 3100, True),
+        # Relecture du 23/12/2026 : la fin d'un nombre, des centimes qui sont une heure…
+        ("vingt-cinq euros", 500, False), ("soixante-douze euros", 1200, False), ("twenty-five euros", 500, False),
+        ("vingt-trois euros, dix-neuf heures trente-cinq", 2300, True), ("23 €, 19 h 35", 2300, True),
+        ("€23, ready at 7:35 p.m.", 2300, True), ("€31.50 for Smith", 3150, True), ("thirty-one fifty, for Smith", 3150, True),
+        ("vingt-trois euros dix-neuf heures", 2300, True), ("one hundred and five euros", 10500, True),
+        ("total twenty-three euros, for Smith, ready around three fifty p.m.", 2300, True),
+        ("deux Margherita à onze euros cinquante", 2300, False)])
     def test_total_dit(self, texte, total, dit):
-        assert a_emporter.total_dit(texte, total) is dit
+        assert dits.total_dit(texte, total) is dit
 
     @pytest.mark.parametrize("texte,heure,dit", [
         ("prêt vers dix-neuf heures trente-cinq", "19:35", True), ("prêt à 19h35", "19:35", True),
@@ -334,19 +400,37 @@ class TestLeCalcul:
         ("à midi et quart", "12:15", True), ("à sept heures et demie", "19:30", True),
         ("vingt-trois euros, vers vingt et une heures", "19:35", False),
         ("vingt-deux heures", "14:00", False), ("vingt euros", "20:00", False),
-        ("dix-neuf euros", "19:00", False)])
+        ("dix-neuf euros", "19:00", False),
+        ("two margheritas, twenty-three euros, for Smith, is that right?", "14:00", False),
+        ("six Margherita, c'est correct ?", "18:30", False), ("vingt heures quinze", "20:45", False),
+        ("vers vingt heures", "20:05", True), ("ready at 7 PM", "19:00", True), ("at 7 a.m.", "19:00", False),
+        ("ready around three fifty p.m.", "15:50", True), ("ready around fifteen fifty", "15:50", True),
+        ("half past seven", "19:30", True), ("at a quarter to eight", "19:45", True), ("7:35 PM", "19:35", True),
+        ("ready around seven oh five", "19:05", True), ("minuit vingt", "00:20", True), ("minuit moins dix", "00:20", False),
+        ("twenty-three euros, ready by eight", "20:00", True), ("prêt vers 15 h", "15:00", True)])
     def test_heure_dite(self, texte, heure, dit):
-        assert a_emporter.heure_dite(texte, heure) is dit
+        assert dits.heure_dite(texte, heure) is dit
 
     def test_chaque_heure_se_reconnait_dans_son_propre_recapitulatif(self):
         for minute in range(0, 24 * 60, 5):
             heure = f"{minute // 60:02d}:{minute % 60:02d}"
-            assert a_emporter.heure_dite(a_emporter.recapitulatif([], 1200, heure, "Durand"), heure), heure
+            assert dits.heure_dite(a_emporter.recapitulatif([], 1200, heure, "Durand"), heure), heure
+
+    def test_les_totaux_et_les_heures_en_anglais(self):
+        for total in range(100, 40000, 35):
+            e, c = divmod(total, 100)
+            phrase = (f"Two pizzas, {dits._en_anglais(e)} euros" + (f" and {dits._en_anglais(c)} cents" if c else "")
+                      + ", for Smith, ready around seven thirty-five p.m., is that right?")
+            assert dits.montants(phrase) == {total} and dits.heures(phrase) == {19 * 60 + 35}, phrase
+        for minute in range(0, 24 * 60, 5):
+            h, m = divmod(minute, 60)
+            phrase = f"ready around {h % 12 or 12}:{m:02d} {'p.m.' if h > 11 else 'a.m.'}, is that right?"
+            assert dits.heures(phrase) == {minute}, phrase
 
     def test_chaque_total_se_reconnait_dans_son_propre_recapitulatif(self):
         for total in range(100, 40000, 35):
             phrase = a_emporter.recapitulatif([], total, "20:00", "Durand")
-            assert a_emporter.total_dit(phrase, total), phrase
+            assert dits.total_dit(phrase, total), phrase
 
 
 def test_un_message_reste_possible_quand_les_commandes_sont_allumees(pizzeria):

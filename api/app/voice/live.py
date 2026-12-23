@@ -962,7 +962,10 @@ class Appel:
                                           self._echanges() if conversation is not None else None)
         except Exception as exc:
             resultat = f"Erreur outil {nom}: {exc}"
-        self.outils_appeles.append({"nom": nom, "arguments": arguments, "resultat": resultat})
+        self.outils_appeles.append({"nom": nom, "arguments": arguments, "resultat": resultat,
+                                    # Le tour en cours : ce qui a été dit avant ne compte plus
+                                    # après une commande annulée puis refusée (`annonce`).
+                                    "tour": max(0, len(self.transcription()) - 1)})
         if nom in ("create_reservation", "create_order"):
             if accord.est_un_refus(resultat):
                 self._refus_d_accord = (len(self.fragments), str(resultat))

@@ -20,6 +20,7 @@ FILTERS = [
     ("failed", "Échecs"),
     ("secours", "Pannes"),
     ("a_verifier", "À vérifier"),
+    ("commande", "Commandes à emporter"),
 ]
 
 
