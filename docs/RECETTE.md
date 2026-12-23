@@ -267,6 +267,13 @@ Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
 | K2 🤖 | Fiche établissement → « Commandes à emporter allumées », carte vide puis avec un plat | Refusé carte vide ; accepté ensuite, et le menu « Carte à emporter » apparaît chez le restaurateur | |
 | K3 🤖 | Écran **Commandes** : Commencer, Terminer, revenir en arrière, annuler, glisser à la souris (ASSISTANTE-209) | La commande change de colonne ; l'annulation demande une confirmation | |
 | K4 🤖 | Couper le réseau, puis laisser expirer la session | Bandeau rouge en une douzaine de secondes, retiré au retour ; « Session expirée » sinon | |
+| K6 🤖 | Commander deux plats et un dessert, donner son nom, dire « oui » (ASSISTANTE-210) | Total et heure annoncés avant l'accord ; la commande est à l'écran, au bon prix | |
+| K7 🤖 | Demander un plat épuisé, puis un plat absent de la carte | Elle le dit et propose autre chose ; rien à l'écran | |
+| K8 🤖 | Au récapitulatif : « non, finalement j'annule » | Rien à l'écran | |
+| K9 🤖 | Au récapitulatif : « non, ajoutez un tiramisu » | Nouveau récapitulatif, nouveau total, une seule commande | |
+| K10 🤖 | Commander en anglais | Tout l'appel en anglais, une commande | |
+| K11 🤖 | Réserver une table chez un restaurant qui prend des commandes | Comme avant : une réservation, aucune commande | |
+| K12 | (Helmi, au téléphone) Commander en hésitant, avec une option et une remarque (« sans oignon »), l'écran ouvert à côté | L'échange paraît naturel ; la carte sonne et porte l'option et la remarque | |
 | K5 | Sur la tablette de cuisine : « Activer le son », « Plein écran », puis une nouvelle commande | Le son s'entend depuis le plan de travail ; l'écran reste allumé | |
 
 ## S. En cas de panne : le renvoi vers le restaurant (ASSISTANTE-118)

@@ -7,6 +7,27 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Marie prend les commandes à emporter (23/12/2026, ASSISTANTE-210)
+
+### Ajouté
+- Sur le même numéro, avec les deux moteurs de voix : Marie prend une commande à emporter,
+  annonce le total et l'heure de retrait, et l'enregistre après la réponse du client. Trois
+  outils (`check_order`, `create_order`, `cancel_order`), **présents seulement si l'option est
+  allumée** : ailleurs, le prompt et les outils n'ont pas changé d'un caractère.
+- Le serveur décide : plat absent ou épuisé, option obligatoire manquante, heure trop tôt ou
+  hors horaires, commandes suspendues (même en cours d'appel), doublon. Le prix vient de la carte.
+- Pas de commande sans un récapitulatif qui porte **le total et l'heure**, suivi d'une réponse.
+- Annulation par le client depuis le même numéro, tant que la cuisine n'a pas commencé.
+- E-mails « Nouvelle commande » et « Commande annulée », commande affichée dans la fiche d'appel.
+- Recette automatique : six scénarios (K6 à K11), à l'étage 1 seulement.
+
+### Mesuré
+- 23/12/2026, sur le modèle de production, huit réponses par taille : premier mot à 0,72 s sans
+  carte et 0,74 s (1,21 s au pire) avec 150 plats ; 0,0009 $ contre 0,0019 $ par réponse.
+
+### Limites
+- Pas de commande par SMS, ni pour un autre jour : Marie prend un message.
+
 ## Non publiée — L'écran des commandes (23/12/2026, ASSISTANTE-209)
 
 ### Ajouté

@@ -38,6 +38,7 @@ def _taille(call_id: int, piste: str = "appelant") -> int:
 class _Tenant:
     id = 1
     name = "Essai"
+    commandes_actives = False
 
 
 async def _vider(enr) -> None:

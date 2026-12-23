@@ -352,3 +352,34 @@ class TestLeCalcul:
 def test_un_message_reste_possible_quand_les_commandes_sont_allumees(pizzeria):
     assert _outil(pizzeria, "take_message", subject="Livraison")["status"] == "recorded"
     assert messages.count_pending(pizzeria.id) == 1
+
+
+class TestLaRecetteAutomatique:
+    def test_la_carte_d_essai_donne_les_totaux_attendus(self, resto):  # noqa: F811
+        from app.recette import etage1, scenarios
+
+        etage1._regler_les_commandes(resto[0].id, True)
+        etage1._regler_les_commandes(resto[0].id, True)   # deux scénarios de suite, une carte
+        for s in scenarios.COMMANDES:
+            if s.commande:
+                _, total = carte.chiffrer(carte.lister(resto[0].id), [
+                    {"plat": p, "quantite": q} for p, q in s.commande["plats"].items()])
+                assert total == s.commande["total"], s.cle
+        etage1._regler_les_commandes(resto[0].id, False)
+        tenant = tenants.get_by_id(resto[0].id)
+        assert not tenant.commandes_actives and tenant.opening_hours
+
+    def test_le_verdict_lit_la_commande_en_base(self):
+        from app.recette import scenarios, verdicts
+
+        s = scenarios.par_cle("k6")
+        appel = {"id": 1, "status": "completed", "ended_at": "x", "journal": "{}", "transcript": json.dumps(
+            [{"role": "assistant", "content": "C'est enregistré, au nom de Durand."}])}
+        bonne = {"numero": 1, "customer_name": "Durand", "total": 2900, "cancelled_at": None,
+                 "lignes": [{"nom": "Margherita", "quantite": 2}, {"nom": "Tiramisu", "quantite": 1}]}
+        assert verdicts.juger(s, appel, [], [bonne])[0] == verdicts.OK
+        for fausse in ([], [bonne, bonne], [{**bonne, "total": 2300}], [{**bonne, "cancelled_at": "x"}],
+                       [{**bonne, "customer_name": "Petit"}], [{**bonne, "lignes": bonne["lignes"][:1]}]):
+            assert verdicts.juger(s, appel, [], fausse)[0] == verdicts.ECHEC
+        assert verdicts.juger(s, {**appel, "transcript": "[]"}, [], [bonne])[0] == verdicts.ECHEC
+        assert verdicts.juger(scenarios.par_cle("k8"), appel, [], [bonne])[0] == verdicts.ECHEC

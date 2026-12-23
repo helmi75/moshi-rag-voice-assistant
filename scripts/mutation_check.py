@@ -41,6 +41,42 @@ class GardeFou:
 
 GARDE_FOUS = [
     GardeFou(
+        nom="Commande au téléphone : pas sans l'accord du client",
+        fichier="api/app/a_emporter.py",
+        avant='    if not accord.donne(echanges, demande):',
+        apres='    if False and not accord.donne(echanges, demande):',
+        tests=["test_commande_vocale.py"],
+        k="sans_recapitulatif",
+        panne="une commande partirait en cuisine sans que le client l'ait confirmée",
+    ),
+    GardeFou(
+        nom="Commande au téléphone : l'accord porte sur le total ET l'heure",
+        fichier="api/app/accord.py",
+        avant='total_dit(texte, demande["total"]) and heure_dite(texte, demande["time"])',
+        apres='(total_dit(texte, demande["total"]) or heure_dite(texte, demande["time"]))',
+        tests=["test_commande_vocale.py"],
+        k="porte_le_total",
+        panne="le client dirait oui à un autre montant que celui enregistré",
+    ),
+    GardeFou(
+        nom="Commande au téléphone : refusée si l'option est éteinte",
+        fichier="api/app/a_emporter.py",
+        avant='    if not tenant.commandes_actives:\n        return _refus(',
+        apres='    if False and not tenant.commandes_actives:\n        return _refus(',
+        tests=["test_commande_vocale.py"],
+        k="refuse_quand_meme",
+        panne="une commande arriverait chez un restaurant qui n'a pas d'écran",
+    ),
+    GardeFou(
+        nom="Commande au téléphone : la suspension vaut pour l'appel en cours",
+        fichier="api/app/a_emporter.py",
+        avant='    tenant = await db.hors_boucle(fiches.get_by_id, tenant.id) or tenant\n',
+        apres='',
+        tests=["test_commande_vocale.py"],
+        k="suspendre_vaut",
+        panne="la cuisine recevrait encore des commandes après les avoir suspendues",
+    ),
+    GardeFou(
         nom="Écran des commandes : deux tablettes ne font avancer qu'une fois",
         fichier="api/app/commandes.py",
         avant='               WHERE id = ? AND tenant_id = ? AND statut = ? AND cancelled_at IS NULL""",',

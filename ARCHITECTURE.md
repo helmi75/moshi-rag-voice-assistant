@@ -85,6 +85,11 @@ d'ouverture** (`disponibilite.py` ; horaires non renseignés = aucun refus, et l
 signale). La modification et l'annulation ne touchent que les réservations **du numéro
 qui appelle**, jamais celles qu'un modèle aurait devinées.
 
+Un établissement qui a allumé les commandes à emporter a trois outils de plus
+(`a_emporter.py` : vérifier, enregistrer, annuler), et sa carte dans le prompt. Le modèle ne
+donne jamais un prix : le total vient de `carte.chiffrer`, et rien ne part en cuisine sans un
+récapitulatif portant ce total et l'heure de retrait, suivi d'une réponse du client.
+
 Après chaque écriture réussie, `notifications.planifier` envoie l'e-mail au restaurateur
 en tâche de fond : le résultat de l'outil revient au modèle sans attendre le SMTP.
 

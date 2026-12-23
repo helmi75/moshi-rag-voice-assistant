@@ -44,6 +44,20 @@ def _etablissement(moteur: str):
         moteur_voix=moteur, notify_email=None)
 
 
+def _regler_les_commandes(tenant_id: int, allumees: bool) -> None:
+    """La carte d'essai, et une ouverture à toute heure : une commande se retire le jour même,
+    et la recette se joue aussi l'après-midi. Éteinte, l'établissement est celui d'avant."""
+    from .. import carte, tenants
+    from . import scenarios
+
+    if allumees and not carte.compter(tenant_id):
+        for nom, prix, categorie, options, disponible in scenarios.CARTE:
+            plat = carte.enregistrer(tenant_id, None, nom=nom, prix=prix, categorie=categorie, options=options)
+            carte.rendre_disponible(tenant_id, plat, disponible)
+    tenants.update_tenant(tenant_id, commandes_actives=int(allumees),
+                          opening_hours=None if allumees else json.dumps(scenarios.HORAIRES))
+
+
 async def _appel(scenario, repliques: list[bytes], call_sid: str, appelant: str) -> list[int]:
     """Joue un appel par le flux, comme Twilio. Rend les répliques dites sans attendre."""
     import websockets
@@ -99,7 +113,7 @@ async def jouer(depense: float = 0.0, moteurs=MOTEURS, seulement: Optional[set[s
     """Tous les scénarios, pour chaque moteur. Rend une ligne par scénario joué ou refusé."""
     import uvicorn
 
-    from .. import calls, db, reservations
+    from .. import calls, commandes, db, reservations
     from ..main import app
     from ..voice import live
     from . import budget, scenarios, verdicts, voix
@@ -113,7 +127,7 @@ async def jouer(depense: float = 0.0, moteurs=MOTEURS, seulement: Optional[set[s
     try:
         for moteur in moteurs:
             tenant = await db.hors_boucle(_etablissement, moteur)
-            for rang, scenario in enumerate(scenarios.SCENARIOS):
+            for rang, scenario in enumerate(scenarios.SCENARIOS + scenarios.COMMANDES):
                 if seulement and scenario.cle not in seulement:
                     continue
                 ligne = {"etage": 1, "moteur": moteur, "scenario": scenario.cle,
@@ -124,6 +138,7 @@ async def jouer(depense: float = 0.0, moteurs=MOTEURS, seulement: Optional[set[s
                     ligne.update(etat=verdicts.NON_JOUE, preuve=refus)
                     continue
                 try:
+                    await db.hors_boucle(_regler_les_commandes, tenant.id, scenario.a_emporter)
                     rendues = [await voix.replique(texte, scenario.langue) for texte in scenario.repliques]
                     appelant = f"+3361200{MOTEURS.index(moteur)}{rang:03d}"
                     call_sid = f"{calls.PREFIXE_BANC}RECETTE{int(time.time())}{rang}"
@@ -133,7 +148,8 @@ async def jouer(depense: float = 0.0, moteurs=MOTEURS, seulement: Optional[set[s
                     appel = await _clos(call_sid)
                     du_client = [r for r in await db.hors_boucle(reservations.list_reservations, tenant.id)
                                  if r.get("customer_phone") == appelant and (r.get("created_at") or "") >= debut]
-                    etat, preuve = verdicts.juger(scenario, appel, du_client)
+                    etat, preuve = verdicts.juger(scenario, appel, du_client,
+                                                   await db.hors_boucle(commandes.de_l_appel, (appel or {}).get("id") or 0))
                     if moteur == "classique":
                         etat, preuve = verdicts.sur_la_chaine_classique(etat, preuve)
                     autre = verdicts.pas_le_bon_moteur(moteur, appel, live.a_l_ecart(tenant))

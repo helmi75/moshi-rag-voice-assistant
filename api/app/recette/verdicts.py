@@ -105,9 +105,33 @@ def _jour(date_iso) -> Optional[str]:
         return None
 
 
-def juger(scenario: Scenario, appel: Optional[dict], reservations: list[dict]) -> tuple[str, str]:
+def _juger_la_commande(scenario: Scenario, appel: dict, commandes: list[dict], numero: str) -> tuple[str, str]:
+    """La commande attendue est en base, seule, aux bons plats, au bon total, et annoncée."""
+    actives = [c for c in commandes if not c.get("cancelled_at")]
+    if len(actives) != 1:
+        return ECHEC, f"{numero} : {len(actives)} commande(s) active(s), 1 attendue"
+    c, attendu = actives[0], scenario.commande
+    plats = {ligne["nom"]: ligne["quantite"] for ligne in c["lignes"]}
+    ecarts = []
+    if plats != attendu["plats"]:
+        ecarts.append(f"{plats} au lieu de {attendu['plats']}")
+    if c["total"] != attendu["total"]:
+        ecarts.append(f"total {c['total']} au lieu de {attendu['total']}")
+    if attendu["nom"] not in _plat(c.get("customer_name")):
+        ecarts.append(f"au nom de « {c.get('customer_name')} » au lieu de « {attendu['nom']} »")
+    if ecarts:
+        return ECHEC, f"{numero} : commande n° {c['numero']} — " + ", ".join(ecarts)
+    if scenario.langue == "fr" and not any(_annoncee(str(t.get("content") or ""))
+                                           for t in _json(appel.get("transcript"), [])
+                                           if isinstance(t, dict) and t.get("role") == "assistant"):
+        return ECHEC, f"{numero} : commande n° {c['numero']} enregistrée, mais jamais annoncée au client"
+    return OK, f"{numero} : commande n° {c['numero']}, {plats}, {c['total'] / 100:.2f} €, « {c['customer_name']} »"
+
+
+def juger(scenario: Scenario, appel: Optional[dict], reservations: list[dict],
+          commandes: Optional[list[dict]] = None) -> tuple[str, str]:
     """(état, preuve). `reservations` : celles du numéro du client, créées depuis le début
-    de l'appel, annulées comprises."""
+    de l'appel, annulées comprises. `commandes` : celles prises pendant cet appel."""
     if appel is None:
         return ECHEC, "aucun appel au journal : l'application ne l'a pas reçu"
     numero = f"appel {appel.get('id')}"
@@ -123,9 +147,13 @@ def juger(scenario: Scenario, appel: Optional[dict], reservations: list[dict]) -
         return ECHEC, f"{numero} : l'assistante n'a dit aucun de {list(scenario.doit_dire)}"
     actives = [r for r in reservations if not r.get("cancelled_at")]
 
+    if scenario.commande is None and any(not c.get("cancelled_at") for c in commandes or []):
+        return ECHEC, f"{numero} : une commande existe alors qu'aucune n'était attendue"
     if scenario.attendu is None:
         if actives or appel.get("reservation_id") or appel.get("reservation_externe"):
             return ECHEC, f"{numero} : une réservation existe alors qu'aucune n'était attendue"
+        if scenario.commande is not None:
+            return _juger_la_commande(scenario, appel, commandes or [], numero)
         return OK, f"{numero} : aucune réservation, et elle a dit ce qu'il fallait"
 
     if len(actives) != 1:
