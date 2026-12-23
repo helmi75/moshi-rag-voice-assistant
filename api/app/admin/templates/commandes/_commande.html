@@ -1,0 +1,43 @@
+<article class="commande{% if c.urgence %} commande-urgente{% endif %}" id="commande-{{ c.id }}" draggable="true"
+         data-commande="{{ c.id }}" data-etape-vue="{{ col.etape }}" data-adresse="{{ base }}/{{ c.id }}/etape">
+  <header>
+    <span class="commande-numero">n° {{ c.numero }}</span>
+    <strong>{{ c.customer_name }}</strong>
+    <span class="commande-heure">{{ c.heure }}</span>
+  </header>
+  {# L'urgence n'est jamais portée par la seule couleur : elle est écrite. #}
+  {% if c.urgence %}<span class="chip {{ 'chip-bad' if 'retard' in c.urgence else 'chip-warn' }}">{{ c.urgence }}</span>{% endif %}
+  <ul>
+    {% for l in c.lignes %}
+    <li><b>{{ l.quantite }} ×</b> {{ l.nom }}
+      {% if l.options %}<small>{{ l.options }}</small>{% endif %}
+      {% if l.note %}<small class="commande-note">{{ l.note }}</small>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if c.notes %}<p class="commande-note">{{ c.notes }}</p>{% endif %}
+  <p class="commande-pied">{{ c.total | centimes }} € · {{ c.recue }}
+    {% set tel = c.customer_phone or c.numero_rappel %}
+    {% if tel %}· <a href="tel:{{ tel | replace(' ', '') }}" draggable="false">{{ tel }}</a>{% endif %}
+    {% if c.call_id %}· <a href="/admin/calls/{{ c.call_id }}" draggable="false">l'appel</a>{% endif %}</p>
+  <div class="commande-actions">
+    {% if col.suivante %}
+    <button type="button" id="avancer-{{ c.id }}" hx-post="{{ base }}/{{ c.id }}/etape"
+            hx-vals='{"de": "{{ col.etape }}", "vers": "{{ col.suivante[0] }}"}'
+            hx-target="#tableau" hx-swap="outerHTML" hx-sync="#tableau:replace"
+            aria-label="{{ col.suivante[1] }} la commande {{ c.numero }}">{{ col.suivante[1] }}</button>
+    {% endif %}
+    {% if col.precedente %}
+    <button type="button" class="secondary" id="reculer-{{ c.id }}" hx-post="{{ base }}/{{ c.id }}/etape"
+            hx-vals='{"de": "{{ col.etape }}", "vers": "{{ col.precedente[0] }}"}'
+            hx-target="#tableau" hx-swap="outerHTML" hx-sync="#tableau:replace"
+            aria-label="{{ col.precedente[1] }} : commande {{ c.numero }}">{{ col.precedente[1] }}</button>
+    {% endif %}
+    {% if col.suivante %}
+    <button type="button" class="secondary" id="annuler-{{ c.id }}" hx-post="{{ base }}/{{ c.id }}/annuler"
+            hx-vals='{"de": "{{ col.etape }}"}'
+            hx-confirm="Annuler la commande n° {{ c.numero }} de {{ c.customer_name }} ? Le client n'est pas prévenu."
+            hx-target="#tableau" hx-swap="outerHTML" hx-sync="#tableau:replace"
+            aria-label="Annuler la commande {{ c.numero }}">Annuler</button>
+    {% endif %}
+  </div>
+</article>

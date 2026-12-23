@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Commandes — {{ tenant.name }}{% endblock %}
+{% block content %}
+<div id="ecran-commandes">
+  <div class="page-head">
+    <div>
+      <h1>Commandes</h1>
+      <p class="lede">Les commandes à emporter prises au téléphone, mises à jour toutes les 3 secondes.</p>
+    </div>
+    {# admin.js les branche : le navigateur exige un toucher pour le son et le plein écran. #}
+    <div class="plat-actions">
+      <button type="button" class="secondary" data-son aria-pressed="false">Activer le son</button>
+      <button type="button" class="secondary" data-plein-ecran aria-pressed="false">Plein écran</button>
+    </div>
+  </div>
+  {# Un écran figé ferait rater des commandes : ces bandeaux sont hors du tableau, qui, lui,
+     ne se recharge plus quand la connexion est perdue. #}
+  <div class="callout ecran-alerte" id="ecran-coupe" role="alert" style="background: var(--app-bad-soft)" hidden>
+    <b>Écran plus à jour</b> La connexion est perdue : de nouvelles commandes peuvent manquer.
+    L'écran réessaie tout seul.
+  </div>
+  <div class="callout ecran-alerte" id="ecran-session" role="alert" style="background: var(--app-bad-soft)" hidden>
+    <b>Session expirée</b> Les nouvelles commandes ne s'affichent plus.
+    <a href="/admin/login">Se reconnecter</a>
+  </div>
+  {% include "commandes/_tableau.html" %}
+</div>
+{% endblock %}

@@ -125,6 +125,10 @@
       {# Avant l'allumage, le super-admin prépare la carte ; un restaurateur sans commandes
          n'a pas à voir une fonction qu'il n'a pas. #}
       {% if shell_user.is_superadmin or (shell_tenant and shell_tenant.commandes_actives) %}
+      <a class="nav-item" href="/admin/tenants/{{ shell_nav_id }}/commandes" {% if shell_path.endswith('/commandes') %}aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v5h-4z"/></svg>
+        <span>Commandes</span>
+      </a>
       <a class="nav-item" href="/admin/tenants/{{ shell_nav_id }}/carte" {% if shell_path.endswith('/carte') %}aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l1 12H5L6 8ZM9 8V6a3 3 0 0 1 6 0v2"/></svg>
         <span>Carte à emporter</span>

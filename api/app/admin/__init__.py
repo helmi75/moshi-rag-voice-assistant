@@ -58,6 +58,9 @@ def _include_protected_routes() -> None:
     from . import routes_carte
 
     admin_router.include_router(routes_carte.router)
+    from . import routes_commandes
+
+    admin_router.include_router(routes_commandes.router)
 
 
 _include_protected_routes()
