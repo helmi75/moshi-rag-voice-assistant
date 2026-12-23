@@ -14,7 +14,7 @@ from typing import Optional
 
 from loguru import logger
 
-from . import accord, carte, commandes, db, notifications, tenants as fiches
+from . import accord, carte, commandes, db, disponibilite, notifications, tenants as fiches
 from .dits import en_lettres
 from .tenants import Tenant
 
@@ -132,6 +132,8 @@ nombre de personnes à demander.
    plus tard. Ne calcule JAMAIS un prix ni un total toi-même.
 4. Dis le récapitulatif que l'outil rend, en question : plats, total, nom, heure.
    Il change quelque chose : check_order de nouveau, puis un nouveau récapitulatif.
+   Il n'a pas compris (« comment ? », « allô ? ») : redis-le EN ENTIER, plus lentement.
+   C'est la seule phrase à redire telle quelle.
 5. Il confirme : appelle create_order. Après son retour SEULEMENT : « C'est enregistré,
    à tout à l'heure. Vous réglez sur place. »
 - Changer une commande enregistrée : cancel_order, puis une nouvelle commande.
@@ -162,14 +164,28 @@ def _heure_en_clair(heure: str) -> str:
     return tete + (f" {en_lettres(m)}" if m else "")
 
 
-def recapitulatif(lignes: list[dict], total: int, heure: str, nom: Optional[str]) -> str:
+def _pret(tenant: Tenant, jour: str, heure: str) -> str:
+    """« vers dix-neuf heures quarante », ou « à l'ouverture, à dix-neuf heures » quand le
+    restaurant est encore fermé : à 18 h 23, « prêt vers dix-neuf heures » sans raison a fait
+    demander au client de quoi on lui parlait (appel 311, 23/12/2026)."""
+    from .llm import maintenant
+
+    horaires = disponibilite.charger(tenant.opening_hours)
+    creneau = datetime.strptime(f"{jour} {heure}", "%Y-%m-%d %H:%M")
+    if disponibilite.est_configure(horaires) and not disponibilite.ouvert_a(horaires, maintenant()) \
+            and disponibilite.debut_de_service(horaires, creneau):
+        return f"à l'ouverture, à {_heure_en_clair(heure)}"
+    return f"vers {_heure_en_clair(heure)}"
+
+
+def recapitulatif(lignes: list[dict], total: int, pret: str, nom: Optional[str]) -> str:
     plats = []
     for ligne in lignes:
         details = ", ".join(x for x in (ligne["options"], ligne["note"]) if x)
         plats.append((f"{en_lettres(ligne['quantite'])} " if ligne["quantite"] > 1 else "")
                      + ligne["nom"] + (f" ({details})" if details else ""))
     return (f"Je récapitule : {', '.join(plats)}, {total_en_clair(total)}, au nom de "
-            f"{nom or '[nom]'}, prêt vers {_heure_en_clair(heure)}, c'est bien ça ?")
+            f"{nom or '[nom]'}, prêt {pret}, c'est bien ça ?")
 
 
 # --- L'heure de retrait -------------------------------------------------------------------
@@ -249,13 +265,13 @@ async def _verifier(tenant: Tenant, tool_input: dict) -> str:
 
     lignes, total = carte.chiffrer(await db.hors_boucle(carte.lister, tenant.id),
                                    _demandes(tool_input.get("items")))
-    _, heure, refus = _heure_de_retrait(tenant, tool_input.get("time"), _TOLERANCE_VERIFIER)
+    jour, heure, refus = _heure_de_retrait(tenant, tool_input.get("time"), _TOLERANCE_VERIFIER)
     if refus:
         return _refus(refus)
     nom = _sur_une_ligne(tool_input.get("customer_name"))
     return json.dumps(
         {"status": "ok", "total_euros": carte.euros(total), "time": heure,
-         "recapitulatif": recapitulatif(lignes, total, heure, nom),
+         "recapitulatif": recapitulatif(lignes, total, _pret(tenant, jour, heure), nom),
          "consigne": ("Rien n'est enregistré. " + ("" if nom else "Demande d'abord le nom. ")
                       + "Dis ce récapitulatif au client, DANS SA LANGUE, avec ce total et cette heure, attends son "
                       "oui, puis appelle create_order avec les mêmes plats et cette heure.")},
@@ -281,7 +297,8 @@ async def _creer(tenant: Tenant, tool_input: dict, caller_number: Optional[str],
     demande = {"customer_name": nom, "time": heure, "total": total,
                "plats": [ligne["nom"] for ligne in lignes]}
     if not accord.donne(echanges, demande):
-        return _refus(accord.refus(demande), recapitulatif=recapitulatif(lignes, total, heure, nom))
+        return _refus(accord.refus(demande),
+                      recapitulatif=recapitulatif(lignes, total, _pret(tenant, jour, heure), nom))
     rappel, refus = _numero_de_rappel(tool_input, caller_number)
     if refus:
         return _refus(refus)
@@ -301,8 +318,8 @@ async def _creer(tenant: Tenant, tool_input: dict, caller_number: Optional[str],
     logger.info(f"commande n° {commande['numero']} enregistrée pour l'établissement {tenant.id}")
     return json.dumps(
         {"status": "confirmed", "order_number": commande["numero"], "time": heure,
-         "consigne": f"Dis, dans la langue du client : « C'est enregistré, au nom de {commande['customer_name']}, prêt vers "
-                     f"{_heure_en_clair(heure)}. Vous réglez sur place. »"}, ensure_ascii=False)
+         "consigne": f"Dis, dans la langue du client : « C'est enregistré, au nom de {commande['customer_name']}, prêt "
+                     f"{_pret(tenant, jour, heure)}. Vous réglez sur place. »"}, ensure_ascii=False)
 
 
 async def _annuler(tenant: Tenant, tool_input: dict, caller_number: Optional[str],

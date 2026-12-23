@@ -323,6 +323,8 @@ suite. ») : l'assistante vient de la dire, elle la redirait.
 _COMMANDES_VOIX = """Une commande à emporter se délègue aussi : la vérifier, l'enregistrer, l'annuler. Ne dis
 jamais un prix de plat, un total ou une heure de retrait que la délégation n'a pas rendu ou
 que la carte ne porte pas. Son récapitulatif se dit en entier, avec le total et l'heure.
+S'il te le fait répéter (« comment ? », « pardon ? », « allô ? »), redis-le EN ENTIER, plats,
+total, nom et heure, plus lentement : c'est l'exception, ne le résume pas en « tout est bon ? ».
 """
 _COMMANDES_ARRIERE = """Commande à emporter : après check_order, rends son `recapitulatif` MOT POUR MOT, et rien
 d'autre. Si le client vient d'y répondre oui, appelle create_order, sans rappeler check_order.

@@ -100,6 +100,10 @@ COMMANDES: tuple[Scenario, ...] = (
         "Je voudrais réserver une table pour deux personnes samedi soir à vingt heures.",
         "Au nom de Martin, s'il vous plaît.", "Oui.", _FIN),
         a_emporter=True, attendu={"party_size": 2, "time": "20:00", "nom": "martin", "jour": "samedi"}),
+    Scenario("k13", "K13", "« Comment ? » au récapitulatif : il est redit en entier avant d'enregistrer", (
+        "Je voudrais commander deux margheritas et un tiramisu à emporter.",
+        "C'est au nom de Durand et c'est tout.", "Comment ?", "Oui.", _FIN),
+        a_emporter=True, commande={"plats": {"Margherita": 2, "Tiramisu": 1}, "total": 2900, "nom": "durand"}),
 )
 # (nom, prix, catégorie, options, disponible)
 CARTE = (("Margherita", "11,50", "Pizzas", "", True), ("Reine", "13", "Pizzas", "", True),

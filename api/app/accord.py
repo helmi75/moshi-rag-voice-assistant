@@ -30,6 +30,16 @@ _ACQUIESCE = {"oui", "ouais", "ok", "okay", "d'accord", "hein", "euh", "hum", "m
               "voilà", "yes", "yeah", "allô"}
 
 
+# « Comment ? », « Allô ? » : il n'a pas entendu la question, il n'y a pas répondu.
+_FAIT_REPETER = re.compile(
+    r"comment|pardon|quoi|allô|allo|hein|excusez[- ]moi|désolée?|répétez"
+    r"|(?:vous pouvez|pouvez[- ]vous|vous pourriez|pourriez[- ]vous) (?:me )?(?:le )?répéter"
+    r"|(?:je n'ai|j'ai) pas (?:bien |tout )?(?:compris|entendu)"
+    r"|sorry|what|(?:can|could) you (?:repeat|say)(?: that)?(?: again)?"
+    r"|i didn't (?:catch|hear|understand|get)(?: that)?", re.IGNORECASE)
+_REMPLISSAGE = {"euh", "ah", "oh", "s'il", "vous", "te", "plaît", "please"}
+
+
 def _signature(demande: dict) -> str:
     """La demande refusée, en ASCII : le refus ne se lève que pour elle."""
     if "total" in demande:
@@ -74,6 +84,12 @@ def _propre(texte) -> str:
 
 def _simple_acquiescement(texte: str) -> bool:
     return all(mot in _ACQUIESCE for mot in re.findall(r"[\w']+", texte.casefold()))
+
+
+def _fait_repeter(texte: str) -> bool:
+    """Rien d'autre qu'une demande de répéter : « Pardon, oui » est une réponse."""
+    reste, trouves = re.subn(rf"(?<![\w'])(?:{_FAIT_REPETER.pattern})(?![\w'])", " ", texte.casefold())
+    return bool(trouves) and all(mot in _REMPLISSAGE for mot in re.findall(r"[\w']+", reste))
 
 
 def _dit_cette_demande(texte: str, demande: dict) -> bool:
@@ -132,6 +148,12 @@ def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
         elif tour.get("role") == "assistant" and texte:
             propos = f"{propos} {texte}".strip()
         elif tour.get("role") == "user" and texte:
+            # Une commande résumée de tête en « tout est bon ? » après un « comment ? » a été
+            # enregistrée sans que le client ait compris son total (appel 311, 23/12/2026) :
+            # le récapitulatif entier est à redire, et c'est à lui que le client répond.
+            if "total" in demande and "?" in propos and _fait_repeter(texte):
+                propos, recapitule = "", ""
+                continue
             # Une commande : la question doit au moins redire le total. « Autre chose ? »,
             # « Non merci » ne vaut pas accord.
             if refuse and "?" in propos and ("total" not in demande

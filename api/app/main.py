@@ -6,6 +6,7 @@ TTS, Kyutai en PyTorch) ont été retirés le 18/09/2026 : deux chemins, c'étai
 produits à tester, et le second n'était plus ni journalisé ni compté au forfait. Le code
 reste lisible au tag `archive/moteurs-locaux`.
 """
+import asyncio
 import json
 import mimetypes
 import os
@@ -35,6 +36,7 @@ async def _cycle_de_vie(_app: FastAPI):
     renvoi.fin_de_vidange()
     erreurs.initialiser()
     await _partager_le_modele_de_fin_de_tour()
+    await _precharger_le_cerveau()
     await _prerender_greetings()
     await _demarrer_taches_de_fond()
     try:
@@ -125,6 +127,26 @@ async def _partager_le_modele_de_fin_de_tour():
 
     if modeles.partager_le_modele_de_fin_de_tour():
         logger.info("[voix] modèle de fin de tour : partagé entre les appels")
+
+
+async def _precharger_le_cerveau():
+    """Charge au démarrage ce que le premier travail confié au modèle chargeait en plein
+    appel (ASSISTANTE-211) : le pipeline, et les quelque 500 modules qu'`openai` n'importe
+    qu'à sa première requête. Importés dans la boucle d'événements, ils figeaient la voix :
+    3,4 à 3,8 s sur les appels 306, 310 et 311, chacun le premier après un démarrage.
+
+    Attendu avant de servir : aucun appel n'est en ligne, et un import en fond tiendrait
+    encore le verrou de l'interpréteur pendant l'accueil du premier."""
+    def charger():
+        from .llm import get_client
+        from .voice import bot  # noqa: F401 — importé pour être chargé
+
+        get_client().chat.completions  # noqa: B018 — l'accès suffit à tout importer
+
+    try:
+        await asyncio.to_thread(charger)
+    except Exception as exc:
+        logger.warning(f"[voix] préchargement échoué, le premier appel attendra : {exc}")
 
 
 async def _prerender_greetings():
