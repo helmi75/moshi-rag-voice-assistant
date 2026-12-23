@@ -902,3 +902,22 @@ tr.annulee strong { text-decoration: line-through; }
   .viz-root:not(.viz-dense) .viz-valeur { font-size: 22px; }
   .viz-root:not(.viz-dense) .viz-axe { font-size: 20px; transform: translateY(4px); }
 }
+
+/* ---- Carte à emporter (ASSISTANTE-208) ----------------------------------- */
+.carte-tete { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .9rem; }
+.carte-tete button { width: auto; margin: 0; }
+.carte-categorie { margin-bottom: 1rem; }
+.carte-categorie h2 { margin-bottom: .6rem; }
+.plat {
+  display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap;
+  padding: .75rem 0; border-top: 1px solid var(--app-border);
+}
+#nouveau-plat > .plat { border: 1px solid var(--app-border); border-radius: var(--app-radius-xs); padding: 1rem; margin-bottom: 1rem; }
+.plat-corps { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.plat-corps small { display: block; }
+.plat-nom { font-weight: 600; }
+.plat-epuise .plat-nom, .plat-epuise .plat-prix { color: var(--app-muted); text-decoration: line-through; }
+.plat-prix { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plat-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.plat-actions button { width: auto; margin: 0; padding: .4rem .9rem; font-size: .85rem; }
+.plat-edition form { flex: 1 1 100%; margin: 0; }

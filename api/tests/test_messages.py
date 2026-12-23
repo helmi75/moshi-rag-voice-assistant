@@ -199,6 +199,18 @@ class TestRGPD:
         rgpd.purger()
         assert messages.get_message(i)["details"] == "20 pers."
 
+    def test_un_numero_dicte_est_purge_et_s_efface(self, etablissement):
+        """Appel masqué : le numéro n'est que dans `numero_rappel`. Il restait sans limite."""
+        vieux = messages.create_message(etablissement.id, "Rappel", numero_rappel="06 45 75 05 88")
+        neuf = messages.create_message(etablissement.id, "Rappel", numero_rappel="06 45 75 05 88")
+        with db.get_conn() as conn:
+            conn.execute("UPDATE messages SET created_at = '2020-01-01T00:00:00Z' WHERE id = ?", (vieux,))
+        rgpd.purger()
+        assert messages.get_message(vieux)["numero_rappel"] is None
+        assert messages.get_message(neuf)["numero_rappel"] == "06 45 75 05 88"
+        rgpd.effacer_appelant("+33645750588")
+        assert messages.get_message(neuf) is None
+
     def test_le_droit_a_l_effacement_supprime_les_messages(self, etablissement):
         """Supprimés et non anonymisés : contrairement à un appel, un message ne porte
         aucune valeur comptable. Vidé de son objet, il ne resterait qu'une ligne que le

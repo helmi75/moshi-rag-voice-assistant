@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from loguru import logger
 from starlette.background import BackgroundTask
 
-from .. import db, export, horloge, plans, sms, taches, tenants, users
+from .. import carte, commandes, db, export, horloge, plans, sms, taches, tenants, users
 from ..users import User
 from ..voice import live
 from . import deps
@@ -93,6 +93,30 @@ def _plafond_sms(saisie: str) -> tuple[Optional[int], Optional[str]]:
     return None, (f"Plafond de SMS refusé : un nombre entier entre 1 et "
                   f"{PLAFOND_SMS_MAX:_}".replace("_", " ") + ", ou vide pour aucun plafond. "
                   "Pour n'en envoyer aucun, décochez la case.")
+
+
+async def _reglage_des_commandes(formulaire, tenant, user: User) -> tuple[dict, Optional[str]]:
+    """(champs à écrire, message d'erreur ou None). Allumer est au super-admin : c'est une
+    fonction de l'offre. Le délai est au restaurateur, il connaît sa cuisine."""
+    if "commandes_present" not in formulaire:
+        return {}, None
+    champs: dict = {}
+    if user.is_superadmin:
+        champs["commandes_actives"] = 1 if formulaire.get("commandes_actives") else 0
+        # Déjà allumées : la carte a pu se vider depuis, et cela bloquerait toute la fiche.
+        if (champs["commandes_actives"] and not tenant.commandes_actives
+                and not await db.hors_boucle(carte.compter, tenant.id)):
+            return {}, ("Commandes non allumées : la carte à emporter est vide, l'assistante "
+                        "refuserait tous les plats.")
+    saisie = str(formulaire.get("commandes_delai_min") or "").strip()
+    if saisie:
+        # `isdigit` accepte « ² » : un délai est fait de chiffres ASCII.
+        if not (saisie.isascii() and saisie.isdigit() and len(saisie) < 5
+                and commandes.DELAI_MIN <= int(saisie) <= commandes.DELAI_MAX):
+            return {}, (f"Délai de préparation refusé : entre {commandes.DELAI_MIN} et "
+                        f"{commandes.DELAI_MAX} minutes.")
+        champs["commandes_delai_min"] = int(saisie)
+    return champs, None
 
 
 def _numero(saisie: Optional[str]) -> tuple[Optional[str], Optional[str]]:
@@ -328,7 +352,8 @@ async def tenant_update(
             sms_fields["sms_expediteur"] = valide
         else:
             sms_fields["sms_expediteur"] = None
-    erreur = erreur_numero or erreur or erreur_secours or erreur_sms
+    commandes_fields, erreur_commandes = await _reglage_des_commandes(formulaire, tenant, user)
+    erreur = erreur_numero or erreur or erreur_secours or erreur_sms or erreur_commandes
     if erreur:
         return deps.templates.TemplateResponse(
             request, "tenants/form.html",
@@ -361,6 +386,7 @@ async def tenant_update(
     if user.is_superadmin and moteur_voix in live.MOTEURS:
         fields["moteur_voix"] = moteur_voix
     fields.update(sms_fields)
+    fields.update(commandes_fields)
     try:
         await db.hors_boucle(tenants.update_tenant, tenant.id, **fields)
     except sqlite3.IntegrityError:

@@ -167,11 +167,12 @@ class Purge:
     quand: str
     enregistrements: int = 0
     messages: int = 0
+    commandes: int = 0
 
     @property
     def total(self) -> int:
         return (self.transcripts + self.numeros + self.reservations
-                + self.enregistrements + self.messages)
+                + self.enregistrements + self.messages + self.commandes)
 
 
 def purger() -> Purge:
@@ -196,6 +197,11 @@ def purger() -> Purge:
             "DELETE FROM reservations WHERE date < ?",
             ((horloge.aujourd_hui() - timedelta(days=jours_reservation())).isoformat(),),
         ).rowcount
+        # Même durée et même règle qu'une réservation : sur le jour du RETRAIT.
+        commandes = conn.execute(
+            "DELETE FROM commandes WHERE jour < ?",
+            ((horloge.aujourd_hui() - timedelta(days=jours_reservation())).isoformat(),),
+        ).rowcount
         # Un message contient le NOM et la DEMANDE de l'appelant, donc de la donnée
         # personnelle en clair — parfois plus parlante qu'un transcript, puisqu'elle est
         # résumée. Il suit donc la même durée que le transcript, et le numéro celle du
@@ -208,8 +214,9 @@ def purger() -> Purge:
             (horloge.il_y_a(jours_transcript()),),
         ).rowcount
         conn.execute(
-            """UPDATE messages SET caller_number = NULL
-               WHERE created_at < ? AND caller_number IS NOT NULL""",
+            """UPDATE messages SET caller_number = NULL, numero_rappel = NULL
+               WHERE created_at < ?
+                 AND (caller_number IS NOT NULL OR numero_rappel IS NOT NULL)""",
             (horloge.il_y_a(jours_numero()),),
         )
     from . import rappel
@@ -231,6 +238,7 @@ def purger() -> Purge:
         quand=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         enregistrements=_purger_enregistrements(),
         messages=max(0, messages_vides),
+        commandes=max(0, commandes),
     )
     _noter(resultat)
     return resultat
@@ -305,6 +313,7 @@ def _noter(resultat: Purge) -> None:
         "reservations": resultat.reservations,
         "enregistrements": resultat.enregistrements,
         "messages": resultat.messages,
+        "commandes": resultat.commandes,
     })
 
 
@@ -334,14 +343,18 @@ def effacer_appelant(numero: str) -> Purge:
         raise ValueError("numéro vide : refus d'effacer au hasard")
 
     from . import calls as calls_mod
+    from . import messages
     from .voice import enregistrement
 
     # Les fichiers d'abord, AVANT d'anonymiser : c'est `caller_number` qui relie un
     # numéro à ses appels, donc à ses enregistrements. Une fois mis à NULL, le lien est
     # rompu et les fichiers deviennent des orphelins que plus rien ne désigne.
     fichiers = 0
+    # Le numéro du réseau, ou celui qu'un appelant masqué a dicté — rangé, lui, sous la
+    # forme « 06 45 75 05 88 » (`messages.numero_dicte`).
+    dicte = messages.numero_dicte(numero)[0] or numero
+    concernes = calls_mod.appels_d_un_numero(numero, dicte)
     try:
-        concernes = calls_mod.appels_d_un_numero(numero)
         for appel in concernes:
             fichiers += enregistrement.supprimer(appel["tenant_id"], appel["id"])
         calls_mod.oublier_enregistrements([a["id"] for a in concernes])
@@ -349,20 +362,24 @@ def effacer_appelant(numero: str) -> Purge:
         logger.warning(f"effacement : enregistrements non supprimés ({exc})")
 
     with db.get_conn() as conn:
-        appels = conn.execute(
+        appels = conn.executemany(
             """UPDATE calls SET caller_number = NULL, transcript = NULL, summary = NULL,
                    journal = NULL
-               WHERE caller_number = ?""",
-            (numero,),
+               WHERE id = ?""",
+            [(a["id"],) for a in concernes],
         ).rowcount
         reservations = conn.execute(
             "DELETE FROM reservations WHERE customer_phone = ?", (numero,)
         ).rowcount
+        commandes = conn.execute(
+            "DELETE FROM commandes WHERE customer_phone = ? OR numero_rappel IN (?, ?)",
+            (numero, numero, dicte)).rowcount
         # Les messages sont SUPPRIMÉS, pas anonymisés : contrairement à un appel, ils ne
         # portent aucune valeur comptable. Un message vidé de son objet et de son numéro
         # n'est plus qu'une ligne que le restaurateur ne peut ni traiter ni comprendre.
         messages_effaces = conn.execute(
-            "DELETE FROM messages WHERE caller_number = ?", (numero,)
+            "DELETE FROM messages WHERE caller_number = ? OR numero_rappel IN (?, ?)",
+            (numero, numero, dicte),
         ).rowcount
     from . import rappel
 
@@ -373,6 +390,7 @@ def effacer_appelant(numero: str) -> Purge:
         quand=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         enregistrements=fichiers,
         messages=max(0, messages_effaces),
+        commandes=max(0, commandes),
     )
 
 

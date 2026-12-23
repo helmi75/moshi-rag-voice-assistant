@@ -7,6 +7,27 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — La carte à emporter (23/12/2026, ASSISTANTE-208)
+
+Premier de trois lots « Commandes à emporter » (ASSISTANTE-207) : la carte et les réglages.
+L'écran de cuisine (209) et la prise de commande au téléphone (210) suivent.
+
+### Ajouté
+- Page **« Carte à emporter »** : plats, catégories, prix, options (obligatoires ou en
+  supplément), bouton « Épuisé ». Deux plats du même nom sont refusés ; 150 plats au plus.
+- Fiche de l'établissement : le super-admin allume les commandes (refusé si la carte est
+  vide), le restaurateur règle son délai de préparation. **Éteint partout par défaut.**
+- `carte.chiffrer` et `commandes.creer` : le serveur calcule le total depuis la carte et
+  refuse un plat inconnu ou épuisé. Une commande passée garde ses prix.
+- Migration v27 : `carte_articles`, `carte_options`, `commandes`, `commande_lignes`, et trois
+  réglages sur `tenants`. Purge, effacement d'un appelant, export et suppression couverts.
+
+### Corrigé
+- Le numéro dicté par un appelant masqué (`messages.numero_rappel`) n'était ni purgé ni effacé
+  à la demande.
+- Le droit à l'effacement atteint aussi l'appel d'un numéro masqué, par le message ou la
+  commande où la personne a dicté son numéro : sa transcription restait en base.
+
 ## Non publiée — Aucune table sans l'accord du client, moins de relances (22/12/2026, ASSISTANTE-206)
 
 ### Corrigé

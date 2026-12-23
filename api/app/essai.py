@@ -54,7 +54,8 @@ def purger() -> dict:
     établissement d'essai configuré, ne fait rien."""
     from .voice import enregistrement
 
-    comptes = {"appels": 0, "reservations": 0, "messages": 0, "enregistrements": 0}
+    comptes = {"appels": 0, "reservations": 0, "messages": 0, "enregistrements": 0,
+               "commandes": 0}
     tenant_id = etablissement_id()
     if tenant_id is None:
         return comptes
@@ -70,6 +71,9 @@ def purger() -> dict:
     with db.get_conn() as conn:
         comptes["messages"] = conn.execute(
             "DELETE FROM messages WHERE tenant_id = ?", (tenant_id,)).rowcount
+        # La carte reste : c'est un réglage de l'établissement d'essai, pas une trace.
+        comptes["commandes"] = conn.execute(
+            "DELETE FROM commandes WHERE tenant_id = ?", (tenant_id,)).rowcount
         comptes["appels"] = conn.execute(
             "DELETE FROM calls WHERE tenant_id = ?", (tenant_id,)).rowcount
         comptes["reservations"] = conn.execute(

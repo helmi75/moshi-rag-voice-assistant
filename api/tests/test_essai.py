@@ -198,7 +198,7 @@ class TestPurge:
         _, fichiers_vrai = self._semer(deux[1])
         comptes = essai.purger()
         assert comptes == {"appels": 1, "reservations": 1, "messages": 1,
-                           "enregistrements": 2}
+                           "enregistrements": 2, "commandes": 0}
         for table in ("calls", "reservations", "messages"):
             assert _compter(table, deux[0].id) == 0
             assert _compter(table, deux[1].id) == 1
@@ -209,6 +209,6 @@ class TestPurge:
         monkeypatch.delenv("RECETTE_ETABLISSEMENT", raising=False)
         _, fichiers = self._semer(deux[0])
         assert essai.purger() == {"appels": 0, "reservations": 0, "messages": 0,
-                                  "enregistrements": 0}
+                                  "enregistrements": 0, "commandes": 0}
         assert _compter("calls", deux[0].id) == 1
         assert all(f.exists() for f in fichiers)

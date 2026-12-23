@@ -80,6 +80,12 @@ class Tenant:
     sms_expediteur: Optional[str] = None
     # Plafond mensuel de SMS que le restaurateur s'est fixé (ASSISTANTE-198) ; None = aucun.
     sms_plafond: Optional[int] = None
+    # Commandes à emporter (ASSISTANTE-208) : allumées par le super-admin, avec une carte ;
+    # le délai de préparation annoncé au client est réglé par le restaurateur. `pause` :
+    # suspendues le temps d'un coup de feu.
+    commandes_actives: bool = False
+    commandes_delai_min: int = 20
+    commandes_pause: bool = False
     # Jamais en base : posé par `rappel.pour_la_demonstration` pour l'appel du « Rappelez-moi »
     # du site, où la personne au bout du fil est un inconnu (ASSISTANTE-199).
     rappel_du_site: bool = False
@@ -103,6 +109,9 @@ def _row_to_tenant(row) -> Tenant:
         sms_actif=bool(row["sms_actif"]),
         sms_expediteur=row["sms_expediteur"],
         sms_plafond=row["sms_plafond"],
+        commandes_actives=bool(row["commandes_actives"]),
+        commandes_delai_min=row["commandes_delai_min"],
+        commandes_pause=bool(row["commandes_pause"]),
     )
 
 
@@ -200,7 +209,8 @@ def update_tenant(tenant_id: int, **fields) -> Optional[Tenant]:
     allowed = {"name", "business_type", "phone_number", "language", "greeting",
                "knowledge_base", "greeting_customized", "voice", "plan", "opening_hours",
                "notify_email", "numero_secours", "moteur_voix",
-               "sms_actif", "sms_expediteur", "sms_plafond"}
+               "sms_actif", "sms_expediteur", "sms_plafond",
+               "commandes_actives", "commandes_delai_min", "commandes_pause"}
     updates = {k: v for k, v in fields.items() if k in allowed}
     if not updates:
         return get_by_id(tenant_id)
@@ -228,6 +238,9 @@ def delete_tenant(tenant_id: int) -> None:
 
     with db.get_conn() as conn:
         conn.execute("DELETE FROM reservations WHERE tenant_id = ?", (tenant_id,))
+        # Leurs lignes et leurs options suivent (ON DELETE CASCADE).
+        conn.execute("DELETE FROM commandes WHERE tenant_id = ?", (tenant_id,))
+        conn.execute("DELETE FROM carte_articles WHERE tenant_id = ?", (tenant_id,))
         conn.execute("DELETE FROM calls WHERE tenant_id = ?", (tenant_id,))
         conn.execute("DELETE FROM messages WHERE tenant_id = ?", (tenant_id,))
         conn.execute("DELETE FROM users WHERE tenant_id = ?", (tenant_id,))

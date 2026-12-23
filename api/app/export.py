@@ -28,6 +28,17 @@ _BOM = "﻿"
 # donnée du restaurateur et faciliterait une attaque s'il circulait.
 _COMPTES = "SELECT email, role, created_at FROM users WHERE tenant_id = ? ORDER BY id"
 
+# Les commandes à emporter (ASSISTANTE-208), un fichier par table. Chaque requête est bornée
+# par `tenant_id`, y compris à travers la jointure.
+_A_EMPORTER = {
+    "carte.csv": "SELECT * FROM carte_articles WHERE tenant_id = ? ORDER BY position, id",
+    "carte_options.csv": "SELECT o.* FROM carte_options o JOIN carte_articles a "
+                         "ON a.id = o.article_id WHERE a.tenant_id = ? ORDER BY o.id",
+    "commandes.csv": "SELECT * FROM commandes WHERE tenant_id = ? ORDER BY id",
+    "commande_lignes.csv": "SELECT l.* FROM commande_lignes l JOIN commandes c "
+                           "ON c.id = l.commande_id WHERE c.tenant_id = ? ORDER BY l.id",
+}
+
 
 # Ce que l'admin cache au restaurateur ne sort pas non plus par l'archive (relecture) : le
 # journal technique (SCRUM-108), le détail des coûts par poste, le moteur et le fournisseur
@@ -121,6 +132,9 @@ def _lisez_moi(tenant: dict, nb_audio: int) -> str:
         "l'assistante sait, voix, réglages).",
         "- reservations.csv : les réservations de notre carnet, annulées comprises "
         "(colonne cancelled_at).",
+        "- carte.csv, carte_options.csv : la carte à emporter (prix en centimes).",
+        "- commandes.csv, commande_lignes.csv : les commandes à emporter et leur détail, "
+        "annulées comprises (montants en centimes).",
         "- appels.csv : tous les appels, avec leur résumé et leur transcription.",
         "- messages.csv : les messages laissés à l'équipe.",
         "- comptes.csv : les comptes de connexion (e-mail, rôle, date de création). "
@@ -151,6 +165,7 @@ def construire(tenant_id: int) -> Path:
         msgs, c_msgs = _table(
             conn, "SELECT * FROM messages WHERE tenant_id = ? ORDER BY id", tenant_id)
         comptes, c_comptes = _table(conn, _COMPTES, tenant_id)
+        a_emporter = {nom: _table(conn, requete, tenant_id) for nom, requete in _A_EMPORTER.items()}
 
     _DOSSIER.mkdir(parents=True, exist_ok=True)
     _menage()
@@ -170,6 +185,8 @@ def construire(tenant_id: int) -> Path:
             archive.writestr("etablissement.json", json.dumps(
                 fiche, ensure_ascii=False, indent=2, default=str).encode("utf-8"))
             archive.writestr("reservations.csv", _csv(resas, c_resas))
+            for fichier, (lignes, colonnes) in a_emporter.items():
+                archive.writestr(fichier, _csv(lignes, colonnes))
             archive.writestr("appels.csv", _csv(appels, c_appels))
             archive.writestr("messages.csv", _csv(msgs, c_msgs))
             archive.writestr("comptes.csv", _csv(comptes, c_comptes))

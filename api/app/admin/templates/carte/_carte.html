@@ -1,0 +1,29 @@
+<section id="carte">
+  <div class="carte-tete">
+    <small class="muted">{{ nombre }} plat{{ "s" if nombre > 1 }} sur {{ maximum }} au plus</small>
+    <button type="button" class="secondary"
+            hx-get="/admin/tenants/{{ tenant.id }}/carte/nouveau"
+            hx-target="#nouveau-plat" hx-swap="innerHTML">Ajouter un plat</button>
+  </div>
+  {% if message %}
+  <div class="callout" role="status" style="background: var(--app-good-soft)"><b>Enregistré</b> {{ message }}</div>
+  {% endif %}
+  {% if erreur %}
+  <div class="callout" role="alert" style="background: var(--app-bad-soft)">
+    <b style="color: var(--app-bad)">Rien n'a été enregistré</b> {{ erreur }}
+  </div>
+  {% endif %}
+  <div id="nouveau-plat"></div>
+  {% for c in categories %}
+  <article class="card carte-categorie">
+    <h2>{{ c.nom }}</h2>
+    {% for a in c.articles %}{% include "carte/_article.html" %}{% endfor %}
+  </article>
+  {% else %}
+  <article class="card">
+    <h2>Aucun plat</h2>
+    <p class="card-sub">Ajoutez les plats qui peuvent être emportés, avec leur prix. Les commandes
+       ne peuvent pas être allumées tant que la carte est vide.</p>
+  </article>
+  {% endfor %}
+</section>

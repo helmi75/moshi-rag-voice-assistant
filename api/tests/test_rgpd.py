@@ -154,6 +154,19 @@ class TestDroitALEffacement:
                 "SELECT customer_phone FROM reservations").fetchall()]
         assert restants == ["+33622222222"]
 
+    def test_efface_l_appel_masque_qui_a_dicte_ce_numero(self, resto):
+        """Son appel n'a pas de numéro : la transcription, où il le dicte, restait."""
+        from app import messages
+
+        for sid, numero in (("A-masque", None), ("A-tiers", "+33622222222"), ("A-rien", None)):
+            _appel(resto.id, sid, jours=1, numero=numero)
+        for sid in ("A-masque", "A-tiers"):
+            messages.create_message(resto.id, "Rappel", call_id=_lire(sid)["id"],
+                                    numero_rappel="06 11 11 11 11")
+        assert rgpd.effacer_appelant("+33611111111").transcripts == 1
+        assert _lire("A-masque")["transcript"] is None
+        assert _lire("A-tiers")["transcript"] and _lire("A-rien")["transcript"]
+
     @pytest.mark.parametrize("vide", ["", "   ", None])
     def test_refuse_d_effacer_au_hasard(self, base, vide):
         """Un numéro vide effacerait toutes les lignes dont `caller_number` est NULL —
