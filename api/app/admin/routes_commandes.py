@@ -74,6 +74,10 @@ def changer_d_etape(request: Request, tenant_id: int, commande_id: int,
                     de: str = Form(""), vers: str = Form("")):
     tenant = deps.resolve_tenant(tenant_id, user)
     if not commandes.changer_d_etape(tenant.id, commande_id, de, vers):
+        # Bouton touché deux fois : elle est déjà où on la voulait, rien à signaler.
+        deja = commandes.lire(tenant.id, commande_id)
+        if deja and deja["statut"] == vers and not deja["cancelled_at"]:
+            return _tableau(request, tenant)
         return _tableau(request, tenant, _DEPLACEE, status_code=409)
     return _tableau(request, tenant)
 

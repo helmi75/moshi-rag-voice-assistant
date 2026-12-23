@@ -61,6 +61,11 @@ class TestCeQueMontreLEcran:
         finie, annulee = _commander(resto[0], jour=hier)["id"], _commander(resto[0], jour=hier)["id"]
         commandes.changer_d_etape(t, finie, N, T)
         commandes.annuler(t, annulee, N)
+        # Finies ou annulées à l'instant : encore là, pour rattraper une fausse manœuvre.
+        assert {finie, annulee} <= {c["id"] for c in commandes.a_l_ecran(t)}
+        with db.get_conn() as conn:
+            conn.execute("UPDATE commandes SET terminee_at = ?, cancelled_at = CASE WHEN id = ? THEN ? END "
+                         "WHERE id IN (?, ?)", (horloge.il_y_a(1), annulee, horloge.il_y_a(1), finie, annulee))
         _commander(resto[0], jour=hier - timedelta(days=1))
         _commander(resto[0], jour=hier + timedelta(days=2))
         jour = _commander(resto[0])["id"]
@@ -96,9 +101,16 @@ class TestPage:
         commandes.changer_d_etape(resto[0].id, c, N, P)
         client = _client(resto[1].email, MDP)
         for suite in ("etape", "annuler"):
-            reponse = client.post(_url(resto[0], f"/{c}/{suite}"), data={"de": N, "vers": P})
+            reponse = client.post(_url(resto[0], f"/{c}/{suite}"), data={"de": N, "vers": T})
             assert reponse.status_code == 409 and "Durand" in _colonne(reponse.text, P)
         assert commandes.lire(resto[0].id, c)["cancelled_at"] is None
+
+    def test_un_bouton_touche_deux_fois_ne_signale_rien(self, resto):  # noqa: F811
+        c = _commander(resto[0])["id"]
+        client = _client(resto[1].email, MDP)
+        assert [client.post(_url(resto[0], f"/{c}/etape"), data={"de": N, "vers": P}).status_code
+                for _ in range(2)] == [200, 200]
+        assert commandes.lire(resto[0].id, c)["statut"] == P
 
     def test_annuler_la_retire_des_colonnes(self, resto):  # noqa: F811
         c = _commander(resto[0])["id"]
