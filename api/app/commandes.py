@@ -126,14 +126,18 @@ def lister(tenant_id: int, jour: str) -> list[dict]:
 
 def a_l_ecran(tenant_id: int) -> list[dict]:
     """Ce que montre l'écran : les commandes du jour, et celles d'hier qui ne sont pas
-    finies — à minuit passé, une commande en cours ne doit pas s'évanouir."""
+    finies, ou l'ont été depuis minuit — « Terminer » à 0 h 05 ne doit pas la faire
+    disparaître : une fausse manœuvre ne se rattraperait plus."""
     jour = horloge.aujourd_hui()
+    minuit = horloge.utc_iso(horloge.debut_du_jour(jour))
     with db.get_conn() as conn:
         return _avec_lignes(conn, [dict(r) for r in conn.execute(
             """SELECT * FROM commandes WHERE tenant_id = ? AND (jour = ? OR (
-                   jour = ? AND statut != 'terminee' AND cancelled_at IS NULL))
+                   jour = ? AND (statut != 'terminee' OR terminee_at >= ?)
+                   AND (cancelled_at IS NULL OR cancelled_at >= ?)))
                ORDER BY jour, heure, id""",
-            (tenant_id, jour.isoformat(), (jour - timedelta(days=1)).isoformat()))])
+            (tenant_id, jour.isoformat(), (jour - timedelta(days=1)).isoformat(),
+             minuit, minuit))])
 
 
 def changer_d_etape(tenant_id: int, commande_id: int, de: str, vers: str) -> bool:

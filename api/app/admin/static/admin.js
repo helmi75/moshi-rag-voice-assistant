@@ -289,9 +289,50 @@ if (ecranCommandes) {
   // Le navigateur relâche la veille quand l'onglet passe derrière, et peut suspendre le son.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
+    dernierRecu = Date.now();   // au réveil, laisser le temps d'un rechargement avant l'alarme
     if (veille) garderAllume();
     audio?.resume();
   });
+
+  // Échap quitte le plein écran sans passer par le bouton.
+  document.addEventListener("fullscreenchange", () => {
+    const bouton = ecranCommandes.querySelector('[data-plein-ecran][aria-pressed="true"]');
+    if (!document.fullscreenElement && bouton) bouton.click();
+  });
+
+  // La confirmation d'une annulation, sans figer la page. Le tableau peut se recharger
+  // pendant la question : la demande part donc du tableau, pas du bouton qui n'existe plus.
+  const question = document.getElementById("ecran-confirmer");
+  let aConfirmer = null;
+  document.addEventListener("htmx:confirm", (event) => {
+    const bouton = event.detail.elt;
+    if (!bouton.hasAttribute("hx-confirm") || !ecranCommandes.contains(bouton)) return;
+    event.preventDefault();
+    aConfirmer = { adresse: bouton.getAttribute("hx-post"),
+                   valeurs: JSON.parse(bouton.getAttribute("hx-vals")) };
+    document.getElementById("ecran-confirmer-texte").textContent = bouton.getAttribute("hx-confirm");
+    question.showModal();
+  });
+  question.addEventListener("click", (event) => {
+    const bouton = event.target instanceof Element ? event.target.closest("button") : null;
+    if (!bouton) return;
+    if (bouton.hasAttribute("data-confirmer") && aConfirmer) agir(aConfirmer.adresse, aConfirmer.valeurs);
+    question.close();
+  });
+  function agir(adresse, valeurs) {
+    // `htmx.ajax` ne lit pas le `hx-sync` d'un bouton : on libère le tableau d'abord.
+    window.htmx.trigger("#tableau", "htmx:abort");
+    window.htmx.ajax("POST", adresse, { target: "#tableau", swap: "outerHTML", values: valeurs });
+  }
+
+  // Une action qui n'aboutit pas (jeton périmé, serveur en erreur, réseau) doit se voir : le
+  // tableau, lui, continue de se recharger comme si de rien n'était.
+  const refus = document.getElementById("ecran-refus");
+  for (const echec of ["htmx:responseError", "htmx:sendError", "htmx:timeout"]) {
+    document.addEventListener(echec, (event) => {
+      if (event.detail.requestConfig?.verb === "post" && event.detail.xhr.status !== 401) montrer(refus, true);
+    });
+  }
 
   document.addEventListener("pointerdown", () => { doigtPose = true; });
   for (const fin of ["pointerup", "pointercancel"]) {
@@ -313,7 +354,9 @@ if (ecranCommandes) {
     if (estRechargement(event) && (doigtPose || carteEnMain)) event.detail.shouldSwap = false;
     else if (event.detail.xhr.status === 200) dernierRecu = Date.now();
   });
-  document.addEventListener("htmx:afterSwap", () => {
+  document.addEventListener("htmx:afterSwap", (event) => {
+    if (event.detail.requestConfig?.verb === "post") montrer(refus, false);
+    if (carteEnMain && !carteEnMain.isConnected) lacher();   // remplacée en plein glisser
     const presentes = nouvelles();
     if (presentes.some((id) => !connues.has(id))) sonner([660, 880, 660, 880]);
     presentes.forEach((id) => connues.add(id));
@@ -353,10 +396,7 @@ if (ecranCommandes) {
     event.preventDefault();
     const { etapeVue: de, adresse } = carteEnMain.dataset;
     const vers = colonne.dataset.etape;
-    if (de !== vers) {
-      window.htmx.ajax("POST", adresse, { source: carteEnMain, target: "#tableau",
-                                          swap: "outerHTML", values: { de, vers } });
-    }
+    if (de !== vers) agir(adresse, { de, vers });
     // La réponse remplace la carte tenue : son « dragend » n'arriverait jamais jusqu'ici, et
     // plus aucun rechargement ne passerait.
     lacher();

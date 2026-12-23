@@ -50,7 +50,16 @@ GARDE_FOUS = [
         panne="une commande encore au four passerait en « Terminée »",
     ),
     GardeFou(
-        nom="Écran des commandes : une commande ne bouge que dans son établissement",
+        nom="Écran des commandes : une étape ne change que dans son établissement",
+        fichier="api/app/commandes.py",
+        avant='               WHERE id = ? AND tenant_id = ? AND statut = ? AND cancelled_at IS NULL""",',
+        apres='               WHERE id = ? AND ? > 0 AND statut = ? AND cancelled_at IS NULL""",',
+        tests=["test_ecran_commandes.py"],
+        k="voisin",
+        panne="un restaurateur ferait avancer la commande d'un autre par son numéro",
+    ),
+    GardeFou(
+        nom="Écran des commandes : une commande ne s'annule que dans son établissement",
         fichier="api/app/commandes.py",
         avant='            "UPDATE commandes SET cancelled_at = ? WHERE id = ? AND tenant_id = ? "',
         apres='            "UPDATE commandes SET cancelled_at = ? WHERE id = ? AND ? > 0 "',

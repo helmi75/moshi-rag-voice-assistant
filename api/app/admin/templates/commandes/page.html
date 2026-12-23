@@ -23,6 +23,21 @@
     <b>Session expirée</b> Les nouvelles commandes ne s'affichent plus.
     <a href="/admin/login">Se reconnecter</a>
   </div>
+  <div class="callout ecran-alerte" id="ecran-refus" role="alert" style="background: var(--app-bad-soft)" hidden>
+    <b>Action non enregistrée</b> La commande n'a pas changé d'étape.
+    <a href="/admin/tenants/{{ tenant.id }}/commandes">Recharger l'écran</a>, puis recommencez.
+  </div>
   {% include "commandes/_tableau.html" %}
+  {# Pas le `confirm()` du navigateur : il fige la page, donc le son et les nouvelles
+     commandes, tant que personne ne répond. #}
+  <dialog id="ecran-confirmer" aria-labelledby="ecran-confirmer-texte">
+    <article>
+      <p id="ecran-confirmer-texte"></p>
+      <div class="plat-actions">
+        <button type="button" class="secondary" data-fermer>Garder la commande</button>
+        <button type="button" data-confirmer>Annuler la commande</button>
+      </div>
+    </article>
+  </dialog>
 </div>
 {% endblock %}

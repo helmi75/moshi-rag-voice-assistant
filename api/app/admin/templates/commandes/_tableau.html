@@ -1,7 +1,10 @@
 {# Se remplace lui-même toutes les 3 s. admin.js retient le remplacement pendant un toucher ou
-   un glisser : sinon, le bouton disparaîtrait sous le doigt et le toucher serait perdu. #}
+   un glisser : sinon, le bouton disparaîtrait sous le doigt et le toucher serait perdu.
+   `drop` : un rechargement ne fait jamais la queue. En file, il passait avant le toucher et
+   retirait le bouton. Le délai : une liaison morte sans erreur garderait le verrou. #}
 {% set base = "/admin/tenants/" ~ tenant.id ~ "/commandes" %}
-<section id="tableau" hx-get="{{ base }}/_tableau" hx-trigger="every 3s" hx-swap="outerHTML" hx-target="this">
+<section id="tableau" hx-get="{{ base }}/_tableau" hx-trigger="every 3s" hx-swap="outerHTML" hx-target="this"
+         hx-sync="this:drop" hx-request='{"timeout": 8000}'>
   {% if erreur %}
   <div class="callout" role="alert" style="background: var(--app-warn-soft)"><b>Déjà déplacée</b> {{ erreur }}</div>
   {% endif %}
