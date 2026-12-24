@@ -23,7 +23,7 @@ let objets = [];                 // { groupe, etiquette, cle, x, y, hauteur }
 let vue = "relief";
 let choisi = null;
 let prevu = false;
-let prise = null;                // l'objet tenu : { objet, ecart, depart, bouge }
+let prise = null;                // l'objet tenu : { objet, doigt, ecart, depart, bouge }
 
 try {
   vue = localStorage.getItem("salle-vue") === "plat" ? "plat" : "relief";
@@ -145,10 +145,12 @@ function etiqueter(donnees) {
 }
 
 function vider() {
-  scene?.traverse((noeud) => { noeud.geometry?.dispose(); noeud.material?.dispose(); });
+  scene?.traverse((noeud) => { noeud.geometry?.dispose(); noeud.material?.dispose(); noeud.dispose?.(); });   // et la carte d'ombre du soleil
   objets.forEach((objet) => objet.etiquette?.remove());
   objets = [];
 }
+
+const taille = new ResizeObserver(() => { if (scene && cadre.isConnected) { cadrer(); redessiner(); } });
 
 function construire() {
   const section = plan();
@@ -157,6 +159,8 @@ function construire() {
   prise = null;
   vider();
   place.replaceChildren(cadre);
+  taille.disconnect();
+  taille.observe(place);
   section.querySelector(".salle-vues").hidden = false;
   const teinte = getComputedStyle(place);
   const matiere = (nom) => new MeshLambertMaterial({ color: teinte.getPropertyValue(`--salle-${nom}`).trim() });
@@ -301,7 +305,7 @@ if (rendu) {
     const objet = objetVise(event);
     const sol = objet && pointAuSol(event);
     if (!sol) return;
-    prise = { objet, bouge: false, depart: [event.clientX, event.clientY],
+    prise = { objet, doigt: event.pointerId, bouge: false, depart: [event.clientX, event.clientY],
               ecart: [objet.x * CM - sol.x, objet.y * CM - sol.z] };
     toile.setPointerCapture(event.pointerId);
   });
@@ -314,6 +318,7 @@ if (rendu) {
       if (event.pointerType === "mouse") toile.style.cursor = objetVise(event) ? "grab" : "";
       return;
     }
+    if (event.pointerId !== prise.doigt) return;   // un deuxième doigt posé sur l'écran
     const [x0, y0] = prise.depart;
     if (!prise.bouge && Math.hypot(event.clientX - x0, event.clientY - y0) < 6) return;
     prise.bouge = true;
@@ -326,8 +331,8 @@ if (rendu) {
     prise.objet.groupe.position.set(prise.x * CM, 0, prise.y * CM);
     redessiner();
   });
-  toile.addEventListener("pointerup", () => {
-    if (!prise) return;
+  toile.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== prise?.doigt) return;
     const { objet, bouge, x, y } = prise;
     prise = null;
     if (!bouge) { choisir(objet.cle); return; }
@@ -335,8 +340,9 @@ if (rendu) {
     window.htmx.ajax("POST", `${plan().dataset.base}/${objet.cle.replace("-", "/")}/position`,
       { source: plan(), target: "#plan", swap: "outerHTML", values: { x, y } });
   });
-  toile.addEventListener("pointercancel", () => {
-    if (prise) prise.objet.groupe.position.set(prise.objet.x * CM, 0, prise.objet.y * CM);
+  toile.addEventListener("pointercancel", (event) => {
+    if (event.pointerId !== prise?.doigt) return;
+    prise.objet.groupe.position.set(prise.objet.x * CM, 0, prise.objet.y * CM);
     prise = null;
     redessiner();
   });
@@ -357,12 +363,11 @@ if (rendu) {
     redessiner();
   }, true);
   document.addEventListener("htmx:afterSwap", (event) => {
-    if (event.detail.target?.id === "plan") construire();
+    // Un refus ne rend que son message : la table glissée revient où elle est vraiment.
+    if (["plan", "salle-refus"].includes(event.detail.target?.id)) construire();
   });
-  new ResizeObserver(() => { if (scene && cadre.isConnected) { cadrer(); redessiner(); } }).observe(cadre);
-  // Le thème change les teintes de l'étiquette par CSS et celles du sol ici.
-  new MutationObserver(construire).observe(document.documentElement, { attributeFilter: ["data-theme"] });
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", construire);
+  // Une tablette mise en veille peut perdre sa carte graphique : au retour, le dessin serait vide.
+  toile.addEventListener("webglcontextrestored", redessiner);
   construire();
 }
 
@@ -371,4 +376,15 @@ const echec = document.getElementById("salle-echec");
 for (const nom of ["htmx:responseError", "htmx:sendError", "htmx:timeout"]) {
   document.addEventListener(nom, () => { echec.hidden = false; construire(); });
 }
-document.addEventListener("htmx:afterSwap", () => { echec.hidden = true; });
+// Une seule fiche ouverte par groupe : le plan qui arrive, posé avant que l'ancien ne parte, se
+// verrait refermer la sienne, et le clavier perdrait sa place.
+document.addEventListener("htmx:beforeSwap", (event) => {
+  if (event.detail.target?.id !== "plan") return;
+  for (const fiche of plan().querySelectorAll("details[name]")) fiche.removeAttribute("name");
+});
+document.addEventListener("htmx:afterSwap", () => {
+  echec.hidden = true;
+  // Recharger la page doit montrer le même étage.
+  const espace = plan()?.dataset.espace;
+  window.history.replaceState(window.history.state, "", espace ? `?espace=${espace}` : window.location.pathname);
+});

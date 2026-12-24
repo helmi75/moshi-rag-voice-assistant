@@ -210,8 +210,8 @@ def _nom_libre(noms: set[str]) -> str:
 
 def _place_libre(espace: dict, occupees: list[tuple[int, int]]) -> tuple[int, int]:
     """Le premier endroit dégagé, pour que deux tables ajoutées de suite ne se cachent pas."""
-    marge, pas = 100, 100
-    for ecart in (200, 120):
+    marge = 100
+    for ecart, pas in ((200, 100), (100, 100), (50, 50)):
         for y in range(marge, max(marge, espace["profondeur"] - marge) + 1, pas):
             for x in range(marge, max(marge, espace["largeur"] - marge) + 1, pas):
                 if all(abs(x - ox) >= ecart or abs(y - oy) >= ecart for ox, oy in occupees):

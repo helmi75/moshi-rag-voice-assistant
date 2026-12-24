@@ -45,13 +45,19 @@ def _espace_de(tenant_id: int, sorte: str, objet_id: int) -> Optional[int]:
                  if any(o["id"] == objet_id for o in e[sorte])), None)
 
 
-def _ecrire(request: Request, tenant, espace_id: Optional[int], action, *args,
-            ouvert: Optional[str] = None, **kwargs):
-    """Joue l'écriture. Rend ce qu'elle a rendu, ou la page du refus, ou « a changé »."""
+def _refuser(request: Request, erreur: str):
+    """Le message seul : rendre tout le plan effacerait la saisie à corriger."""
+    return deps.templates.TemplateResponse(
+        request, "salle/_refus.html", {"erreur": erreur}, status_code=422,
+        headers={"HX-Retarget": "#salle-refus", "HX-Reswap": "innerHTML"})
+
+
+def _ecrire(request: Request, tenant, espace_id: Optional[int], action, *args, **kwargs):
+    """Joue l'écriture. Rend ce qu'elle a rendu, ou le refus, ou « a changé »."""
     try:
         fait = action(tenant.id, *args, **kwargs)
     except salle.Refus as exc:
-        return _rendre(request, tenant, espace_id, status_code=422, erreur=str(exc), ouvert=ouvert)
+        return _refuser(request, str(exc))
     if not fait:
         return _rendre(request, tenant, espace_id, status_code=409, erreur=_DISPARU)
     return fait
@@ -74,12 +80,9 @@ def fragment_plan(request: Request, tenant_id: int, espace: Optional[int] = None
 @router.post(_BASE + "/espaces", dependencies=_ECRITURE)
 def espace_ajouter(request: Request, tenant_id: int, user: User = Depends(deps.current_user),
                    nom: str = Form(""), genre: str = Form("salle"), largeur: str = Form(""),
-                   profondeur: str = Form(""), courant: str = Form("")):
+                   profondeur: str = Form("")):
     tenant = deps.resolve_tenant(tenant_id, user)
-    # L'espace montré si la saisie est refusée. Borné : int() échoue sur des milliers de chiffres.
-    lisible = courant.isascii() and courant.isdigit() and len(courant) < 16
-    vu = int(courant) if lisible else None
-    fait = _ecrire(request, tenant, vu, salle.creer_espace, nom=nom, genre=genre,
+    fait = _ecrire(request, tenant, None, salle.creer_espace, nom=nom, genre=genre,
                    largeur=largeur, profondeur=profondeur)
     return _rendre(request, tenant, fait) if isinstance(fait, int) else fait
 
@@ -135,7 +138,7 @@ def table_modifier(request: Request, tenant_id: int, table_id: Identifiant,
     tenant = deps.resolve_tenant(tenant_id, user)
     espace_id = _espace_de(tenant.id, "tables", table_id)
     fait = _ecrire(request, tenant, espace_id, salle.modifier_table, table_id, nom=nom, forme=forme,
-                   places=places, x=x, y=y, rotation=rotation, ouvert=f"tables-{table_id}")
+                   places=places, x=x, y=y, rotation=rotation)
     return _rendre(request, tenant, espace_id, ouvert=f"tables-{table_id}") if fait is True else fait
 
 
@@ -146,7 +149,7 @@ def decor_modifier(request: Request, tenant_id: int, decor_id: Identifiant,
     tenant = deps.resolve_tenant(tenant_id, user)
     espace_id = _espace_de(tenant.id, "decors", decor_id)
     fait = _ecrire(request, tenant, espace_id, salle.modifier_decor, decor_id, x=x, y=y,
-                   largeur=largeur, profondeur=profondeur, rotation=rotation, ouvert=f"decors-{decor_id}")
+                   largeur=largeur, profondeur=profondeur, rotation=rotation)
     return _rendre(request, tenant, espace_id, ouvert=f"decors-{decor_id}") if fait is True else fait
 
 

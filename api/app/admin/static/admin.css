@@ -962,6 +962,10 @@ body.plein-ecran .main { max-width: none; padding: 1rem 1.25rem; }
 .salle-vues[hidden] { display: none; }
 .salle-vues button { width: auto; margin: 0; padding: .4rem .9rem; font-size: .85rem; }
 .salle-vues button[aria-pressed="true"] { background-color: var(--app-accent-soft); color: var(--app-accent-teinte); border-color: var(--app-accent); }
+/* Un geste à la fois : htmx abandonne sans rien dire une demande partie d'un plan déjà remplacé. */
+#plan.htmx-request, #plan:has(.htmx-request) { pointer-events: none; cursor: progress; }
+#salle-refus { position: sticky; top: 1rem; z-index: 5; }
+@media (max-width: 900px) { #salle-refus { top: 4.5rem; } }
 .salle-colonnes { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; }
 .salle-dessin {
   --salle-sol: #E4C9A2; --salle-sol-dehors: #BCC5A2; --salle-mur: #F2E8DA; --salle-bois: #8A5A35;

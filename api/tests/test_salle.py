@@ -68,6 +68,14 @@ class TestLePlan:
             salle.deplacer_espace(t.id, terrasse, -1)
         assert salle.plan(t.id)[0]["nom"] == "Terrasse"
 
+    @pytest.mark.parametrize("largeur,profondeur", [("10", "7"), ("6", "5")])
+    def test_quarante_tables_ajoutees_de_suite_ont_chacune_leur_place(self, resto, largeur, profondeur):
+        t = resto[0]
+        espace = _espace(t, largeur=largeur, profondeur=profondeur)
+        for _ in range(40):
+            _table(t, espace, places=2)
+        assert len({(x["x"], x["y"]) for x in salle.plan(t.id)[0]["tables"]}) == 40
+
     def test_les_tables_ajoutees_se_nomment_et_ne_se_cachent_pas(self, resto):
         t = resto[0]
         bas, haut = _espace(t), _espace(t, "1er étage")
@@ -213,7 +221,9 @@ class TestLaPage:
         base = f"/admin/tenants/{t.id}/salle"
         champs = {"nom": "T1", "forme": "ronde", "places": "99", "x": "1", "y": "1", "rotation": "0"}
         refus = client.post(f"{base}/tables/{table}", data=champs)
-        assert refus.status_code == 422 and "places par table" in refus.text and 'id="plan"' in refus.text
+        assert refus.status_code == 422 and "places par table" in refus.text
+        # Le message seul, à sa place : rendre le plan effacerait la saisie à corriger.
+        assert 'id="plan"' not in refus.text and refus.headers["HX-Retarget"] == "#salle-refus"
         salle.supprimer(t.id, "tables", table)
         for suite in (f"/tables/{table}/position", f"/tables/{table}/supprimer"):
             assert client.post(base + suite, data={"x": "1", "y": "1"}).status_code == 409
