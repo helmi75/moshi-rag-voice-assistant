@@ -7,6 +7,23 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Plan de salle : les réservations sur les tables (24/12/2026, ASSISTANTE-214)
+
+### Ajouté
+- **Plan de salle, mode Service** : chaque table est libre, réservée ou occupée (une couleur et un
+  mot), avec le nom et l'heure, maintenant ou au jour et à l'heure choisis. L'écran se tient à jour
+  toutes les 10 secondes, et prévient s'il ne reçoit plus rien.
+- Une réservation reçoit toute seule la plus petite table libre qui convient, pour la durée réglée
+  par le restaurant (2 heures au départ). Le restaurateur peut la changer, ou donner plusieurs
+  tables à un grand groupe.
+- « Installer », « Libérer la table », « Pas venu », et « Occuper sans réservation ».
+- Sans table qui convient, la réservation est enregistrée quand même et marquée « à placer ».
+- La table s'affiche dans la vue jour du calendrier, la fiche de réservation et l'e-mail au
+  restaurant ; elle est dans l'export des données.
+
+Marie ne change pas : mêmes outils, mêmes réponses, aucune table annoncée au client. Un restaurant
+qui n'a pas dessiné de table ne voit aucune différence.
+
 ## Non publiée — Plan de salle : dessiner ses étages et ses tables (24/12/2026, ASSISTANTE-213)
 
 ### Ajouté
@@ -17,8 +34,6 @@
 - La 3D est calculée par l'appareil du restaurant (three.js 0.188.0, servi d'ici, chargé sur cette
   page seulement). Le serveur ne tient que des positions.
 - Le plan est dans l'export des données, et part avec l'établissement.
-
-Les réservations n'apparaissent pas encore sur les tables : c'est ASSISTANTE-214.
 
 ## Non publiée — Le premier appel ne se fige plus, le récapitulatif se redit (23/12/2026, ASSISTANTE-211)
 

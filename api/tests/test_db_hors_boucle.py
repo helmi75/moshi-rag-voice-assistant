@@ -204,7 +204,8 @@ class TestLAdminNeBloquePasLaBoucle:
                          "/admin/recettes", f"/admin/recettes/{recette}",
                          f"/admin/tenants/{t}/carte", f"/admin/tenants/{t}/carte/nouveau",
                          f"/admin/tenants/{t}/commandes", f"/admin/tenants/{t}/commandes/_tableau",
-                         f"/admin/tenants/{t}/salle", f"/admin/tenants/{t}/salle/_plan"]:
+                         f"/admin/tenants/{t}/salle", f"/admin/tenants/{t}/salle/_plan",
+                         f"/admin/tenants/{t}/salle/service/_plan"]:
                 assert client.get(page).status_code == 200, page
             jeton = client.get("/admin/").text.split('"X-CSRF-Token": "')[1].split('"')[0]
             entete = {"X-CSRF-Token": jeton}

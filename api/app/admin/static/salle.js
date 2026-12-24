@@ -39,6 +39,7 @@ try {
 } catch { rendu = null; }        // pas de 3D ici : la liste reste, avec les mêmes gestes
 
 const plan = () => document.getElementById("plan");
+const service = plan()?.dataset.mode === "service";
 const nombre = (element, champ) => Number(element.dataset[champ]) || 0;
 
 function boite(groupe, [l, h, p], [x, y, z], matiere) {
@@ -138,7 +139,8 @@ function etiqueter(donnees) {
   const etiquette = document.createElement("div");
   etiquette.className = "salle-etiquette";
   const places = document.createElement("small");
-  places.textContent = `${donnees.dataset.places} pl.`;
+  places.textContent = donnees.dataset.detail || `${donnees.dataset.places} pl.`;
+  if (donnees.dataset.etat) etiquette.dataset.etat = donnees.dataset.etat;
   etiquette.append(donnees.dataset.nom, places);   // du texte, jamais du balisage
   cadre.append(etiquette);
   return etiquette;
@@ -164,6 +166,7 @@ function construire() {
   section.querySelector(".salle-vues").hidden = false;
   const teinte = getComputedStyle(place);
   const matiere = (nom) => new MeshLambertMaterial({ color: teinte.getPropertyValue(`--salle-${nom}`).trim() });
+  const etats = { libre: matiere("libre"), reservee: matiere("reservee"), occupee: matiere("occupee") };
   const matieres = { table: matiere("table"), bois: matiere("bois"), mur: matiere("mur"), plante: matiere("plante") };
   const l = nombre(section, "largeur") * CM;
   const p = nombre(section, "profondeur") * CM;
@@ -195,7 +198,8 @@ function construire() {
   for (const donnees of section.querySelectorAll("[data-objet]")) {
     const groupe = new Group();
     const table = donnees.dataset.objet.startsWith("tables-");
-    const hauteur = table ? dessinerTable(groupe, donnees, matieres) : dessinerDecor(groupe, donnees, matieres);
+    const hauteur = table ? dessinerTable(groupe, donnees, { ...matieres, table: etats[donnees.dataset.etat] ?? matieres.table })
+      : dessinerDecor(groupe, donnees, matieres);
     fondre(groupe);
     groupe.rotation.y = (-nombre(donnees, "rotation") * Math.PI) / 180;
     const objet = { groupe, hauteur, etiquette: etiqueter(donnees), cle: donnees.dataset.objet,
@@ -301,7 +305,7 @@ function choisir(cle) {
 if (rendu) {
   const toile = rendu.domElement;
   toile.addEventListener("pointerdown", (event) => {
-    if (prise || event.button !== 0) return;
+    if (service || prise || event.button !== 0) return;
     const objet = objetVise(event);
     const sol = objet && pointAuSol(event);
     if (!sol) return;
@@ -311,11 +315,11 @@ if (rendu) {
   });
   // Au doigt, le navigateur ferait défiler la page : on ne le retient que sur une table.
   toile.addEventListener("touchstart", (event) => {
-    if (event.touches.length === 1 && objetVise(event.touches[0])) event.preventDefault();
+    if (!service && event.touches.length === 1 && objetVise(event.touches[0])) event.preventDefault();
   }, { passive: false });
   toile.addEventListener("pointermove", (event) => {
     if (!prise) {
-      if (event.pointerType === "mouse") toile.style.cursor = objetVise(event) ? "grab" : "";
+      if (event.pointerType === "mouse") toile.style.cursor = objetVise(event) ? (service ? "pointer" : "grab") : "";
       return;
     }
     if (event.pointerId !== prise.doigt) return;   // un deuxième doigt posé sur l'écran
@@ -339,6 +343,18 @@ if (rendu) {
     if (x === undefined) return;
     window.htmx.ajax("POST", `${plan().dataset.base}/${objet.cle.replace("-", "/")}/position`,
       { source: plan(), target: "#plan", swap: "outerHTML", values: { x, y } });
+  });
+  // En service on touche, on ne glisse pas. Au clic et non à la levée du doigt : ouvrir la fiche fait
+  // défiler la page, et le clic qui suit tomberait sur un de ses boutons (vu sur un écran de téléphone).
+  toile.addEventListener("click", (event) => {
+    if (!service) return;
+    // L'étiquette d'abord : sur un téléphone, elle est plus grande que la table qu'elle nomme.
+    const objet = objets.find((o) => {
+      const zone = o.etiquette?.getBoundingClientRect();
+      return zone && event.clientX >= zone.left && event.clientX <= zone.right
+        && event.clientY >= zone.top && event.clientY <= zone.bottom;
+    }) ?? objetVise(event);
+    if (objet?.cle.startsWith("tables-")) choisir(objet.cle);
   });
   toile.addEventListener("pointercancel", (event) => {
     if (event.pointerId !== prise?.doigt) return;
@@ -374,7 +390,11 @@ if (rendu) {
 // Un geste qui n'a pas été enregistré doit se voir, et la table revenir où elle est vraiment.
 const echec = document.getElementById("salle-echec");
 for (const nom of ["htmx:responseError", "htmx:sendError", "htmx:timeout"]) {
-  document.addEventListener(nom, () => { echec.hidden = false; construire(); });
+  document.addEventListener(nom, (event) => {
+    if (service && event.detail.requestConfig?.verb === "get") return;   // le bandeau de coupure le dira
+    echec.hidden = false;
+    construire();
+  });
 }
 // Une seule fiche ouverte par groupe : le plan qui arrive, posé avant que l'ancien ne parte, se
 // verrait refermer la sienne, et le clavier perdrait sa place.
@@ -385,6 +405,66 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 document.addEventListener("htmx:afterSwap", () => {
   echec.hidden = true;
   // Recharger la page doit montrer le même étage.
-  const espace = plan()?.dataset.espace;
-  window.history.replaceState(window.history.state, "", espace ? `?espace=${espace}` : window.location.pathname);
+  window.history.replaceState(window.history.state, "", plan()?.dataset.adresse || window.location.pathname);
 });
+
+// --- Service : l'écran se tient à jour tout seul (ASSISTANTE-214) ---------------------------
+if (service) {
+  const FIGE_APRES_MS = 35000;      // trois rechargements manqués
+  const REFUS_LU_MS = 15000;        // un refus reste affiché le temps d'être lu
+  const CHOIX_OUBLIE_MS = 90000;    // un choix de table laissé ouvert ne fige pas l'écran
+  const coupe = document.getElementById("salle-coupe");
+  let recu = Date.now();
+  let dernier = "";                 // la dernière réponse posée : identique, on ne redessine rien
+  let choixDepuis = 0;              // 0 = personne ne choisit de table
+  let refusA = 0;
+  let reglageA = 0;                 // dernière frappe dans le jour ou l'heure
+  let doigtPose = false;
+  let ficheDemandee = null;
+  const estAuto = (event) => event.detail.requestConfig?.path?.includes("auto=1");
+
+  document.addEventListener("pointerdown", () => { doigtPose = true; });
+  // Le clic suit la levée du doigt : on attend qu'il soit passé.
+  for (const fin of ["pointerup", "pointercancel"]) {
+    document.addEventListener(fin, () => setTimeout(() => { doigtPose = false; }, 50));
+  }
+  document.addEventListener("input", (event) => {
+    if (event.target.closest?.(".salle-choix")) choixDepuis = Date.now();
+    if (event.target.closest?.(".salle-quand")) reglageA = Date.now();
+  });
+  document.addEventListener("htmx:configRequest", (event) => {
+    if (!event.detail.path.includes("auto=1")) return;
+    ficheDemandee = plan().querySelector("details[data-objet][open]")?.dataset.objet ?? null;
+    if (ficheDemandee) event.detail.parameters.ouvert = ficheDemandee;
+  });
+  document.addEventListener("htmx:beforeOnLoad", (event) => {
+    if (event.detail.xhr.status !== 401 || !estAuto(event)) return;
+    event.preventDefault();         // sinon l'écran partirait sur la page de connexion sans rien dire
+    coupe.hidden = false;
+    recu = 0;
+  });
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    const { xhr, target } = event.detail;
+    if (target?.id?.startsWith("choix-")) { choixDepuis = Date.now(); return; }
+    if (xhr.status === 409 || xhr.status === 422) refusA = Date.now();
+    if (target?.id !== "plan") return;
+    if (estAuto(event)) {
+      if (xhr.status !== 200) return;
+      recu = Date.now();
+      const ouverte = plan().querySelector("details[data-objet][open]")?.dataset.objet ?? null;
+      const choisit = choixDepuis && Date.now() - choixDepuis < CHOIX_OUBLIE_MS;
+      const regle = Date.now() - reglageA < 5000 || Date.now() - refusA < REFUS_LU_MS;
+      if (doigtPose || choisit || regle || ouverte !== ficheDemandee || xhr.responseText === dernier) {
+        event.detail.shouldSwap = false;
+        return;
+      }
+    }
+    recu = Date.now();
+    choixDepuis = 0;
+    dernier = xhr.responseText;
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && recu) recu = Date.now();   // au réveil, laisser un rechargement
+  });
+  setInterval(() => { coupe.hidden = Date.now() - recu < FIGE_APRES_MS; }, 1000);
+}

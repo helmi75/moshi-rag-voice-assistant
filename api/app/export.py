@@ -42,6 +42,8 @@ _PAR_FONCTION = {
                         "ON e.id = t.espace_id WHERE e.tenant_id = ? ORDER BY t.id",
     "salle_decors.csv": "SELECT d.* FROM salle_decors d JOIN salle_espaces e "
                         "ON e.id = d.espace_id WHERE e.tenant_id = ? ORDER BY d.id",
+    "reservation_tables.csv": "SELECT rt.* FROM reservation_tables rt JOIN reservations r "
+                              "ON r.id = rt.reservation_id WHERE r.tenant_id = ? ORDER BY rt.reservation_id",
 }
 
 
@@ -142,6 +144,7 @@ def _lisez_moi(tenant: dict, nb_audio: int) -> str:
         "annulées comprises (montants en centimes).",
         "- salle_espaces.csv, salle_tables.csv, salle_decors.csv : le plan de salle "
         "(positions et dimensions en centimètres).",
+        "- reservation_tables.csv : la ou les tables de chaque réservation.",
         "- appels.csv : tous les appels, avec leur résumé et leur transcription.",
         "- messages.csv : les messages laissés à l'équipe.",
         "- comptes.csv : les comptes de connexion (e-mail, rôle, date de création). "

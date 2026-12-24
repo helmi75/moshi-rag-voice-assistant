@@ -1,0 +1,77 @@
+{# Se remplace toutes les 10 s ; salle.js retient le remplacement pendant un geste ou un choix. #}
+<section id="plan" data-mode="service" data-adresse="/admin/tenants/{{ tenant.id }}/salle/service?{{ vers() }}" hx-get="/admin/tenants/{{ tenant.id }}/salle/service/_plan?{{ vers(auto=1) }}" hx-trigger="every 10s"
+         hx-target="#plan" hx-swap="outerHTML" hx-sync="this:drop" hx-request='{"timeout": 8000}'
+         {% if espace %}data-largeur="{{ espace.largeur }}" data-profondeur="{{ espace.profondeur }}" data-genre="{{ espace.genre }}"{% endif %}>
+  <div id="salle-refus">{% if erreur %}{% include "salle/_refus.html" %}{% endif %}</div>
+  {% if espace %}
+  <div class="salle-barre">
+    <form class="salle-quand" hx-get="{{ base }}/_plan" hx-trigger="change delay:800ms, submit" hx-sync="#plan:replace">
+      <input type="hidden" name="espace" value="{{ espace.id }}">
+      <label>Jour <input id="service-jour" type="date" name="jour" value="{{ instant.date() }}" required></label>
+      <label>Heure <input id="service-heure" type="time" name="heure" value="{{ instant.strftime('%H:%M') }}" required></label>
+      {% if en_direct %}<span class="chip chip-good">Maintenant</span>
+      {% else %}<a id="service-maintenant" class="chip chip-accent" href="/admin/tenants/{{ tenant.id }}/salle/service?{{ vers(jour='', heure='') }}" hx-get="/admin/tenants/{{ tenant.id }}/salle/service/_plan?{{ vers(jour='', heure='') }}" hx-sync="#plan:replace">Revenir à maintenant</a>{% endif %}
+    </form>
+    <p class="salle-legende">{% for etat, mot, nombre in comptes %}<span class="salle-etat" data-etat="{{ etat }}">{{ mot }} <b>{{ nombre }}</b></span>{% endfor %}</p>
+  </div>
+  {% if heures %}
+  <p class="salle-heures"><span class="muted">{{ quand | capitalize }} :</span>
+    {% for h in heures %}<a id="heure-{{ loop.index }}" class="chip" href="/admin/tenants/{{ tenant.id }}/salle/service?{{ vers(jour=instant.date(), heure=h) }}" hx-get="/admin/tenants/{{ tenant.id }}/salle/service/_plan?{{ vers(jour=instant.date(), heure=h) }}" hx-sync="#plan:replace">{{ h }}</a>{% endfor %}</p>
+  {% endif %}
+  <div class="salle-barre">
+    <nav class="segmented" aria-label="Étages et terrasses">
+      {% for e in espaces %}
+      <a id="onglet-{{ e.id }}" href="/admin/tenants/{{ tenant.id }}/salle/service?{{ vers(espace=e.id) }}" hx-get="/admin/tenants/{{ tenant.id }}/salle/service/_plan?{{ vers(espace=e.id) }}" hx-sync="#plan:replace"
+         {% if e.id == espace.id %}aria-current="true"{% endif %}>{{ e.nom }} {% if e.tables %}<small>{{ e.libres }} libre{{ "s" if e.libres > 1 }}</small>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <div class="salle-vues" role="toolbar" aria-label="Vue du plan" hidden>
+      <button type="button" class="secondary" data-vue-salle="relief">Relief</button>
+      <button type="button" class="secondary" data-vue-salle="plat">À plat</button>
+    </div>
+  </div>
+
+  <div class="salle-colonnes" hx-vals='{{ contexte | tojson }}' hx-sync="#plan:replace">
+    <div id="dessin" class="salle-dessin">
+      <p class="muted">Le dessin ne s'affiche pas sur cet appareil. La liste des tables permet les mêmes gestes.</p>
+    </div>
+    <div class="stack">
+      {% if a_placer %}
+      <article class="card salle-liste">
+        <h2>À placer <span class="chip chip-warn">{{ a_placer | length }}</span></h2>
+        <p class="card-sub">Aucune table libre ne convenait. La réservation est bien enregistrée.</p>
+        {% for r in a_placer %}{% set table = none %}{% include "salle/_reservation.html" %}{% endfor %}
+        <button id="placer-tout" type="button" class="secondary" hx-post="{{ base }}/placer">Réessayer de les placer</button>
+      </article>
+      {% endif %}
+      <article class="card salle-liste">
+        <h2>{{ espace.nom }}</h2>
+        {% for t in espace.tables %}
+        <details name="objet" data-objet="tables-{{ t.id }}" data-nom="{{ t.nom }}" data-forme="{{ t.forme }}"
+                 data-places="{{ t.places }}" data-x="{{ t.x }}" data-y="{{ t.y }}" data-rotation="{{ t.rotation }}"
+                 data-etat="{{ t.etat }}" data-detail="{{ t.detail or t.mot }}"
+                 {% if ouvert == "tables-%d"|format(t.id) %}open{% endif %}>
+          <summary>{{ t.nom }} <span class="salle-etat" data-etat="{{ t.etat }}">{{ t.mot }}</span>
+            <small class="muted">{{ t.detail or "%d places"|format(t.places) }}</small></summary>
+          {% if t.sans_reservation %}
+          <p>Clients sans réservation, {{ t.detail }}.</p>
+          <button id="rendre-{{ t.id }}" type="button" hx-post="{{ base }}/tables/{{ t.id }}/rendre">Libérer la table</button>
+          {% endif %}
+          {% for r in t.resas %}{% set table = t %}{% include "salle/_reservation.html" %}{% endfor %}
+          {% if not t.resas and not t.sans_reservation %}<p class="muted">Aucune réservation ce jour-là.</p>{% endif %}
+          {% if en_direct and t.etat != "occupee" %}
+          <button id="occuper-{{ t.id }}" type="button" class="secondary" hx-post="{{ base }}/tables/{{ t.id }}/occuper">Occuper sans réservation</button>
+          {% endif %}
+        </details>
+        {% else %}
+        <p class="muted">Aucune table ici. « Aménager la salle » permet d'en ajouter.</p>
+        {% endfor %}
+        {% for d in espace.decors %}
+        <div hidden data-objet="decors-{{ d.id }}" data-genre="{{ d.genre }}" data-x="{{ d.x }}" data-y="{{ d.y }}"
+             data-largeur="{{ d.largeur }}" data-profondeur="{{ d.profondeur }}" data-rotation="{{ d.rotation }}"></div>
+        {% endfor %}
+      </article>
+    </div>
+  </div>
+  {% endif %}
+</section>

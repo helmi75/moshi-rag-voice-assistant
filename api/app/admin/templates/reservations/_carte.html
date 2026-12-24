@@ -8,6 +8,7 @@
     <span class="chip {{ r.chip }}">{{ r.libelle }}</span>
   </div>
   <p class="kb-body">{{ r.party_size }} couvert{{ "s" if (r.party_size or 0) > 1 }}
+    {%- if r.table %} · {{ "Table " if r.table != "À placer" }}{{ r.table }}{% endif %}
     {%- if r.customer_phone %} · {{ r.customer_phone }}{% endif %}
     {%- if tenant_names %} · {{ tenant_names.get(r.tenant_id, "") }}{% endif %}</p>
   {% if r.notes %}<p class="card-sub">{{ r.notes }}</p>{% endif %}

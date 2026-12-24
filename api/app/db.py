@@ -517,6 +517,21 @@ CREATE TABLE IF NOT EXISTS salle_decors (
 );
 CREATE INDEX IF NOT EXISTS idx_salle_decors_espace ON salle_decors(espace_id);
 """,
+    # v29 — ASSISTANTE-214 : les réservations sur les tables. Plusieurs tables possibles pour un
+    #  grand groupe. Table ou réservation supprimée, le lien part avec elle.
+    """
+ALTER TABLE tenants ADD COLUMN duree_table_min INTEGER NOT NULL DEFAULT 120;
+ALTER TABLE reservations ADD COLUMN installee_at TEXT;
+ALTER TABLE reservations ADD COLUMN liberee_at TEXT;
+ALTER TABLE salle_tables ADD COLUMN occupee_jusqu_a TEXT;
+
+CREATE TABLE IF NOT EXISTS reservation_tables (
+    reservation_id INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+    table_id INTEGER NOT NULL REFERENCES salle_tables(id) ON DELETE CASCADE,
+    PRIMARY KEY (reservation_id, table_id)
+);
+CREATE INDEX IF NOT EXISTS idx_reservation_tables_table ON reservation_tables(table_id);
+""",
 ]
 
 

@@ -11,7 +11,7 @@ conséquences à ne jamais perdre de vue :
 import re
 from typing import Optional
 
-from . import db, horloge
+from . import db, horloge, placement
 
 # Fragment SQL partagé par tout ce qui compte des couverts. Écrit UNE fois : une
 # annulation oubliée dans une requête de comptage est invisible à la lecture et se
@@ -55,6 +55,8 @@ def create_reservation(
         row = conn.execute(
             "SELECT * FROM reservations WHERE id = ?", (cur.lastrowid,)
         ).fetchone()
+    # Après l'enregistrement, dans sa propre transaction : le plan ne peut pas la faire perdre.
+    placement.placer_sans_risque(row["id"])
     return dict(row)
 
 
@@ -86,6 +88,10 @@ def update_reservation(reservation_id: int, **fields) -> Optional[dict]:
         return get_reservation(reservation_id)
     assignments = ", ".join(f"{k} = ?" for k in updates)
     with db.get_conn() as conn:
+        avant = conn.execute("SELECT * FROM reservations WHERE id = ?", (reservation_id,)).fetchone()
+        if avant and updates.get("date", avant["date"]) != avant["date"]:
+            # Reportée : l'arrivée et le départ notés valaient pour l'ancien jour.
+            assignments += ", installee_at = NULL, liberee_at = NULL"
         conn.execute(
             f"UPDATE reservations SET {assignments} WHERE id = ?",  # noqa: S608 — fragments du code, valeurs liées par ?
             (*updates.values(), reservation_id),
@@ -93,6 +99,9 @@ def update_reservation(reservation_id: int, **fields) -> Optional[dict]:
         row = conn.execute(
             "SELECT * FROM reservations WHERE id = ?", (reservation_id,)
         ).fetchone()
+    # Une note corrigée ne rejoue pas le choix du restaurateur (cinq personnes à une table de quatre).
+    if row and any(row[c] != avant[c] for c in ("date", "time", "party_size")):
+        placement.placer_sans_risque(reservation_id)
     return dict(row) if row else None
 
 

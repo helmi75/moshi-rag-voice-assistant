@@ -12,7 +12,7 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Path, Request
 
-from .. import salle
+from .. import placement, salle, tenants
 from ..users import User
 from . import deps
 
@@ -31,9 +31,12 @@ def _rendre(request: Request, tenant, espace_id: Optional[int] = None,
             gabarit: str = "salle/_plan.html", status_code: int = 200, **contexte):
     espaces = salle.plan(tenant.id)
     courant = next((e for e in espaces if e["id"] == espace_id), espaces[0] if espaces else None)
+    a_venir = placement.a_venir_par_table(tenant.id)
     return deps.templates.TemplateResponse(
         request, gabarit,
-        {"tenant": tenant, "espaces": espaces, "espace": courant, "salle": salle, **contexte},
+        {"tenant": tenant, "espaces": espaces, "espace": courant, "salle": salle, "a_venir": a_venir,
+         "perdues": sum(a_venir.get(t["id"], 0) for t in courant["tables"]) if courant else 0,
+         "duree_min": placement.DUREE_MIN, "duree_max": placement.DUREE_MAX, **contexte},
         status_code=status_code)
 
 
@@ -95,6 +98,18 @@ def espace_modifier(request: Request, tenant_id: int, espace_id: Identifiant,
     fait = _ecrire(request, tenant, espace_id, salle.modifier_espace, espace_id, nom=nom,
                    genre=genre, largeur=largeur, profondeur=profondeur)
     return _rendre(request, tenant, espace_id) if fait is True else fait
+
+
+@router.post(_BASE + "/duree", dependencies=_ECRITURE)
+def regler_la_duree(request: Request, tenant_id: int, user: User = Depends(deps.current_user),
+                    minutes: str = Form(""), espace: str = Form("")):
+    """Combien de temps une réservation tient sa table. Celles déjà placées ne bougent pas."""
+    tenant = deps.resolve_tenant(tenant_id, user)
+    lisible = minutes.isascii() and minutes.isdigit() and len(minutes) < 5
+    if not lisible or not placement.DUREE_MIN <= int(minutes) <= placement.DUREE_MAX:
+        return _refuser(request, f"La durée va de {placement.DUREE_MIN} à {placement.DUREE_MAX} minutes.")
+    tenant = tenants.update_tenant(tenant.id, duree_table_min=int(minutes))
+    return _rendre(request, tenant, int(espace) if espace.isascii() and espace.isdigit() and len(espace) < 16 else None)
 
 
 @router.post(_BASE + "/espaces/{espace_id}/ordre", dependencies=_ECRITURE)

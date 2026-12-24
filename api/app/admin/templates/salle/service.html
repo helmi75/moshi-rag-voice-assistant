@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Plan de salle — {{ tenant.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Plan de salle</h1>
+    <p class="lede">Qui est à quelle table chez {{ tenant.name }}. Touchez une table pour agir.</p>
+  </div>
+  <a href="/admin/tenants/{{ tenant.id }}/salle" role="button" class="secondary">Aménager la salle</a>
+</div>
+<div class="callout" id="salle-echec" role="alert" style="background: var(--app-bad-soft)" hidden>
+  <b>Rien n'a été enregistré</b> La connexion ou la session est perdue. Rechargez la page.
+</div>
+<div class="callout" id="salle-coupe" role="alert" style="background: var(--app-bad-soft)" hidden>
+  <b>Ce plan n'est plus à jour</b> La connexion est perdue ou la session a expiré. L'écran reprend tout seul si la connexion revient ; sinon, rechargez la page.
+</div>
+{% include "salle/_service.html" %}
+<script type="module" src="{{ statique('salle.js') }}"></script>
+{% endblock %}

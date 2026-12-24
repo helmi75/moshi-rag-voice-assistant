@@ -104,6 +104,11 @@ pas besoin de carte graphique, et un appareil sans 3D garde la liste et ses form
 est servi d'ici, réduit aux classes utilisées, pour ne pas ouvrir la CSP à un autre site. Aucun
 outil du modèle ne connaît le plan.
 
+`placement.py` donne une table à chaque réservation, **après** l'avoir enregistrée et dans une autre
+transaction : une panne du plan laisse une réservation « à placer », jamais une réservation perdue.
+La recherche d'une table libre et son attribution se font sous le même verrou SQLite, pour que deux
+appels simultanés n'aient jamais la même.
+
 ## Données
 
 SQLite (`data/app.db`, volume `api_data`), migrations numérotées par `PRAGMA

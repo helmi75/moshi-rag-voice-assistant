@@ -202,7 +202,7 @@ class TestLaPage:
         base = f"/admin/tenants/{t.id}/salle"
         page = client.get(base).text
         assert "Commencez par un premier espace" in page and "Rez-de-chaussée" in page
-        assert f'href="{base}"' in client.get("/admin/").text
+        assert f'href="{base}/service"' in client.get("/admin/").text
         client.post(f"{base}/espaces", data={"nom": "Salle <b>", "genre": "salle", "largeur": "8", "profondeur": "6"})
         espace = salle.plan(t.id)[0]["id"]
         rendu = client.post(f"{base}/espaces/{espace}/tables", data={"forme": "ronde", "places": "2"}).text

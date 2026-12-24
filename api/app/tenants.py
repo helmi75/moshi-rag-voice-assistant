@@ -86,6 +86,8 @@ class Tenant:
     commandes_actives: bool = False
     commandes_delai_min: int = 20
     commandes_pause: bool = False
+    # Combien de temps une réservation tient sa table (ASSISTANTE-214), réglé par le restaurateur.
+    duree_table_min: int = 120
     # Jamais en base : posé par `rappel.pour_la_demonstration` pour l'appel du « Rappelez-moi »
     # du site, où la personne au bout du fil est un inconnu (ASSISTANTE-199).
     rappel_du_site: bool = False
@@ -112,6 +114,7 @@ def _row_to_tenant(row) -> Tenant:
         commandes_actives=bool(row["commandes_actives"]),
         commandes_delai_min=row["commandes_delai_min"],
         commandes_pause=bool(row["commandes_pause"]),
+        duree_table_min=row["duree_table_min"],
     )
 
 
@@ -210,7 +213,8 @@ def update_tenant(tenant_id: int, **fields) -> Optional[Tenant]:
                "knowledge_base", "greeting_customized", "voice", "plan", "opening_hours",
                "notify_email", "numero_secours", "moteur_voix",
                "sms_actif", "sms_expediteur", "sms_plafond",
-               "commandes_actives", "commandes_delai_min", "commandes_pause"}
+               "commandes_actives", "commandes_delai_min", "commandes_pause",
+               "duree_table_min"}
     updates = {k: v for k, v in fields.items() if k in allowed}
     if not updates:
         return get_by_id(tenant_id)

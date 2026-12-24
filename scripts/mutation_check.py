@@ -41,6 +41,42 @@ class GardeFou:
 
 GARDE_FOUS = [
     GardeFou(
+        nom="Réservations sur les tables : une table prise n'est pas redonnée",
+        fichier="api/app/placement.py",
+        avant='libres = [t for t in tables if t["id"] not in prises and t["places"] >= resa["party_size"]]',
+        apres='libres = [t for t in tables if t["places"] >= resa["party_size"]]',
+        tests=["test_placement.py"],
+        k="meme_seconde",
+        panne="deux réservations recevraient la même table à la même heure",
+    ),
+    GardeFou(
+        nom="Réservations sur les tables : une panne du plan ne perd pas la réservation",
+        fichier="api/app/placement.py",
+        avant="    except Exception as exc:",
+        apres="    except ZeroDivisionError as exc:",
+        tests=["test_placement.py"],
+        k="panne_du_plan",
+        panne="un défaut du plan ferait échouer une réservation en plein appel",
+    ),
+    GardeFou(
+        nom="Réservations sur les tables : la réservation d'un autre établissement",
+        fichier="api/app/placement.py",
+        avant='conn.execute("SELECT * FROM reservations WHERE id = ? AND tenant_id = ?",',
+        apres='conn.execute("SELECT * FROM reservations WHERE id = ? AND ? IS NOT NULL",',
+        tests=["test_placement.py"],
+        k="voisin",
+        panne="un restaurateur libérerait ou déplacerait les clients d'un autre",
+    ),
+    GardeFou(
+        nom="Réservations sur les tables : la table d'un autre établissement",
+        fichier="api/app/placement.py",
+        avant="if not set(voulues) <= siennes.keys():",
+        apres="if False and not set(voulues) <= siennes.keys():",
+        tests=["test_placement.py"],
+        k="voisin",
+        panne="une réservation tiendrait une table chez un autre restaurant",
+    ),
+    GardeFou(
         nom="Plan de salle : une table ne se lit que par son établissement",
         fichier="api/app/salle.py",
         avant='"JOIN salle_espaces e ON e.id = o.espace_id WHERE o.id = ? AND e.tenant_id = ?",',
