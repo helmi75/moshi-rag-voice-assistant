@@ -59,6 +59,8 @@ def _fenetre(resa, duree: int, maintenant: datetime) -> Optional[tuple[datetime,
     if resa["cancelled_at"] or resa["liberee_at"]:
         return None
     installee = _local(resa["installee_at"])
+    if installee:                                   # l'écran compte en minutes
+        installee = installee.replace(second=0, microsecond=0)
     depuis = installee or debut(resa)
     if depuis is None:
         return None

@@ -21,9 +21,9 @@ JOUR = "2030-03-05"
 
 @pytest.fixture()
 def horloge_fixe(monkeypatch):
-    def poser(heure, minute=0, jour=JOUR):
+    def poser(heure, minute=0, jour=JOUR, seconde=0):
         d = date.fromisoformat(jour)
-        instant = datetime(d.year, d.month, d.day, heure, minute, tzinfo=horloge.FUSEAU)
+        instant = datetime(d.year, d.month, d.day, heure, minute, seconde, tzinfo=horloge.FUSEAU)
         monkeypatch.setattr(horloge, "maintenant", lambda: instant)
     poser(18)
     return poser
@@ -379,6 +379,15 @@ class TestLEcran:
         assert client.post(f"{base}/tables/{quatre}/occuper").status_code == 200
         assert client.post(f"{base}/tables/{quatre}/rendre").status_code == 200
         assert client.post(f"{base}/placer").status_code == 200
+
+    def test_installer_se_voit_tout_de_suite(self, petite_salle, resto, horloge_fixe):  # noqa: F811
+        """L'écran compte en minutes : la table restait « Réservée » jusqu'à la minute suivante."""
+        t = petite_salle[0]
+        resa = _resa(t)
+        horloge_fixe(19, 30, seconde=40)
+        rendu = _client(resto[1].email, MDP).post(
+            f"/admin/tenants/{t.id}/salle/service/reservations/{resa['id']}/installer")
+        assert rendu.status_code == 200 and 'data-etat="occupee" data-detail="Durand"' in " ".join(rendu.text.split())
 
     def test_un_autre_jour_se_prepare_sans_bouton_d_arrivee(self, petite_salle, resto):  # noqa: F811
         t = petite_salle[0]
