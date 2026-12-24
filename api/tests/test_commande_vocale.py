@@ -243,10 +243,71 @@ class TestAccord:
         # Le premier « Avec un tiramisu » répond au récapitulatif : c'est le nouveau qui compte.
         assert _creer(pizzeria, echanges=suite, items=DEUX + [{"dish": "Tiramisu", "quantity": 1}])["status"] == "confirmed"
 
+    @pytest.mark.parametrize("mot", ["Comment", "Comment ?", "Pardon, j'ai pas compris", "Allô ?", "Euh… quoi ?",
+                                     "Vous pouvez répéter s'il vous plaît ?", "Sorry, what?",
+                                     "Est-ce que vous pouvez répéter ?", "Vous pouvez redire ?", "Comment ça ?",
+                                     "Je comprends pas", "J'ai pas compris le prix", "Can you repeat the total?"])
+    def test_faire_repeter_n_est_pas_repondre(self, pizzeria, mot):
+        """Appel 311 : « Comment », puis « tout est bon ? » sans total ni heure, puis « ouais »."""
+        suite = _dit(self.RECAP, ("C", mot))
+        assert "vingt-trois euros" in _creer(pizzeria, echanges=suite)["recapitulatif"]
+        resume = suite + _dit(("A", "Je vous demande simplement si tout est bon."), ("C", "Allô"),
+                              ("A", "Vous confirmez les deux Margherita ?"), ("C", "Ouais ouais"))
+        assert "error" in _creer(pizzeria, echanges=resume)
+        assert commandes.a_l_ecran(pizzeria.id) == []
+        assert _creer(pizzeria, echanges=resume + _dit(self.RECAP, ("C", "Oui")))["status"] == "confirmed"
+
+    def test_apres_un_comment_le_total_seul_ne_suffit_plus(self, pizzeria):
+        """Le refus du serveur assouplit la suite ; pas quand le client a dit ne pas comprendre."""
+        suite = _dit(self.RECAP, ("C", "Comment ?"))
+        suite += _dit(("O", json.dumps(_creer(pizzeria, echanges=suite))),
+                      ("A", "Vingt-trois euros, tout est bon ?"), ("C", "Ouais"))
+        assert "error" in _creer(pizzeria, echanges=suite)
+        assert _creer(pizzeria, echanges=suite + _dit(self.RECAP, ("C", "Oui")))["status"] == "confirmed"
+
+    def test_allo_puis_oui_dans_la_foulee_est_une_reponse(self, pizzeria):
+        """GPT-Live coupe la parole du client en deux tours au-delà de 0,8 s."""
+        assert _creer(pizzeria, echanges=_dit(self.RECAP, ("C", "Allô"), ("C", "Oui, c'est ça")))["status"] == "confirmed"
+
+    def test_une_question_avant_le_recapitulatif_ne_le_clot_pas(self, pizzeria):
+        debut, fin = self.RECAP[1].split("au nom de")
+        suite = _dit(("A", "Vous m'entendez ? " + debut), ("C", "Allô"), ("A", "au nom de" + fin), ("C", "Oui"))
+        assert _creer(pizzeria, echanges=suite)["status"] == "confirmed"
+
+    @pytest.mark.parametrize("mot", ["Pardon, oui", "Oui, bien entendu", "J'ai compris, c'est bon", "Hein oui"])
+    def test_une_vraie_reponse_reste_une_reponse(self, pizzeria, mot):
+        assert _creer(pizzeria, echanges=_dit(self.RECAP, ("C", mot)))["status"] == "confirmed"
+
+    def test_un_pardon_au_milieu_du_recapitulatif_ne_le_coupe_pas(self, pizzeria):
+        debut, fin = self.RECAP[1].split("au nom de")
+        suite = _dit(("A", debut), ("C", "Pardon"), ("A", "au nom de" + fin), ("C", "Oui"))
+        assert _creer(pizzeria, echanges=suite)["status"] == "confirmed"
+
     def test_l_accord_d_une_table_ne_vaut_pas_pour_une_commande(self, pizzeria):
         table = {"customer_name": "Durand", "date": "2030-03-05", "time": "19:35", "party_size": 2}
         echanges = _dit(("O", accord.refus(table)), ("A", "On y va ?"), ("C", "Oui"))
         assert accord.donne(echanges, table) and "error" in _creer(pizzeria, echanges=echanges)
+
+
+class TestAvantLOuverture:
+    def test_prete_a_l_ouverture_si_le_restaurant_est_ferme(self, pizzeria, horloge_fixe):
+        horloge_fixe(18, 23)
+        recap = _outil(pizzeria, "check_order", items=DEUX, customer_name="Durand", time="19:00")["recapitulatif"]
+        assert "prêt à l'ouverture, à dix-neuf heures, c'est bien ça ?" in recap
+        # Le serveur reconnaît sa propre phrase, et la redit pareil une fois enregistrée.
+        rendu = _creer(pizzeria, time="19:00", echanges=_dit(("A", recap), ("C", "Oui")))
+        assert "prêt à l'ouverture, à dix-neuf heures." in rendu["consigne"]
+
+    @pytest.mark.parametrize("maintenant,heure", [((18, 23), "19:30"), ((14, 0), "19:00"), ((19, 0), "19:30")])
+    def test_sinon_vers_telle_heure(self, pizzeria, horloge_fixe, maintenant, heure):
+        horloge_fixe(*maintenant)
+        recap = _outil(pizzeria, "check_order", items=DEUX, customer_name="Durand", time=heure)["recapitulatif"]
+        assert "prêt vers dix-neuf heures" in recap and "ouverture" not in recap
+
+    def test_sans_horaires_rien_n_est_suppose(self, pizzeria, horloge_fixe):
+        tenant = tenants.update_tenant(pizzeria.id, opening_hours=None)
+        horloge_fixe(18, 23)
+        assert "prêt vers" in _outil(tenant, "check_order", items=DEUX, time="19:00")["recapitulatif"]
 
 
 class TestAnnuler:

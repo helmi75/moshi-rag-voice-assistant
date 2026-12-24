@@ -7,6 +7,20 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Le premier appel ne se fige plus, le récapitulatif se redit (23/12/2026, ASSISTANTE-211)
+
+### Corrigé
+- **Voix figée au premier appel après un démarrage** : 3,4 à 3,8 s sur les appels 306, 310 et 311.
+  Le premier travail confié au modèle chargeait des centaines de modules pendant que le son
+  passait. Ils se chargent maintenant au démarrage, avant de servir le premier appel.
+- Commande à emporter : à « Comment ? », « Vous pouvez répéter ? », « Allô ? » après le récapitulatif, Marie le
+  redit en entier. Le serveur n'enregistre rien tant qu'il n'a pas été redit et suivi d'une réponse.
+
+### Modifié
+- Commande passée avant l'ouverture, retirée à l'ouverture : « prêt à l'ouverture, à dix-neuf
+  heures » au lieu de « prêt vers dix-neuf heures ».
+- Recette automatique : scénario K13 (« Comment ? » au récapitulatif).
+
 ## Non publiée — Marie prend les commandes à emporter (23/12/2026, ASSISTANTE-210)
 
 ### Ajouté

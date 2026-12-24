@@ -127,6 +127,13 @@ def ouvert_a(horaires: Optional[dict], instant: datetime) -> bool:
     return _ouvert(horaires, jour, instant.time().replace(second=0, microsecond=0, tzinfo=None))
 
 
+def debut_de_service(horaires: Optional[dict], creneau: datetime) -> bool:
+    """Cette heure est-elle celle où un service commence, ce jour-là ?"""
+    if horaires is None or _ferme_exceptionnellement(horaires, creneau.date()):
+        return False
+    return any(debut == creneau.time() for debut, _ in horaires["semaine"][JOURS[creneau.weekday()]])
+
+
 def _plages_en_lettres(plages) -> str:
     return " et ".join(f"{_h(d)}-{_h(f)}" for d, f in plages) if plages else "fermé"
 

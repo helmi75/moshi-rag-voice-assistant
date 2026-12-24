@@ -274,6 +274,8 @@ Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
 | K10 🤖 | Commander en anglais | Tout l'appel en anglais, une commande | |
 | K11 🤖 | Réserver une table chez un restaurant qui prend des commandes | Comme avant : une réservation, aucune commande | |
 | K12 | (Helmi, au téléphone) Commander en hésitant, avec une option et une remarque (« sans oignon »), l'écran ouvert à côté | L'échange paraît naturel ; la carte sonne et porte l'option et la remarque | |
+| K13 🤖 | Répondre « Comment ? » au récapitulatif d'une commande, puis « oui » | Marie redit les plats, le total, le nom et l'heure ; une seule commande arrive à l'écran | |
+| K14 | (Helmi, au téléphone) Le premier appel après un déploiement, avec une commande passée avant l'ouverture | Pas de blanc de plusieurs secondes ; « prêt à l'ouverture, à … ». Dans le journal de l'appel, `file_ligne_max_ms` sous 1 000 | |
 | K5 | Sur la tablette de cuisine : « Activer le son », « Plein écran », puis une nouvelle commande | Le son s'entend depuis le plan de travail ; l'écran reste allumé | |
 
 ## S. En cas de panne : le renvoi vers le restaurant (ASSISTANTE-118)

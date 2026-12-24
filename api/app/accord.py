@@ -30,6 +30,18 @@ _ACQUIESCE = {"oui", "ouais", "ok", "okay", "d'accord", "hein", "euh", "hum", "m
               "voilà", "yes", "yeah", "allô"}
 
 
+# « Comment ? », « Allô ? » : il n'a pas entendu la question, il n'y a pas répondu.
+_FAIT_REPETER = re.compile(
+    r"comment(?: ça)?|pardon|quoi|allô|allo|hein|excusez[- ]moi|désolée?|répétez|redites"
+    r"|(?:est-ce que )?(?:vous pouvez|pouvez[- ]vous|vous pourriez|pourriez[- ]vous) "
+    r"(?:me )?(?:le |la )?(?:répéter|redire)"
+    r"|(?:je n'ai|j'ai) (?:pas|rien) (?:bien |tout )?(?:compris|entendu)|je (?:ne |n')?(?:comprends|entends) (?:pas|rien)"
+    r"|sorry|what|(?:can|could) you (?:repeat|say)(?: that)?(?: again)?"
+    r"|i (?:didn't|don't) (?:catch|hear|understand|get)(?: that)?", re.IGNORECASE)
+_REMPLISSAGE = {"euh", "ah", "oh", "s'il", "vous", "te", "plaît", "please",
+                "le", "la", "les", "l'heure", "prix", "total", "montant", "fin", "the", "price", "time"}
+
+
 def _signature(demande: dict) -> str:
     """La demande refusée, en ASCII : le refus ne se lève que pour elle."""
     if "total" in demande:
@@ -76,6 +88,18 @@ def _simple_acquiescement(texte: str) -> bool:
     return all(mot in _ACQUIESCE for mot in re.findall(r"[\w']+", texte.casefold()))
 
 
+def _fait_repeter(texte: str) -> bool:
+    """Rien d'autre qu'une demande de répéter : « Pardon, oui » est une réponse."""
+    reste, trouves = re.subn(rf"(?<![\w'])(?:{_FAIT_REPETER.pattern})(?![\w'])", " ", texte.casefold())
+    return bool(trouves) and all(mot in _REMPLISSAGE for mot in re.findall(r"[\w']+", reste))
+
+
+def _question_posee(propos: str) -> bool:
+    """La dernière question est restée sans suite. « Vous m'entendez ? Je récapitule : deux
+    Margherita, vingt-trois euros » : le récapitulatif, lui, n'est pas fini."""
+    return "?" in propos and not dits.montants(propos.rpartition("?")[2])
+
+
 def _dit_cette_demande(texte: str, demande: dict) -> bool:
     """Cette heure, ce nombre, et pas un autre jour de la semaine."""
     from .llm import _JOURS_DITS, _mots, _non_dit
@@ -118,24 +142,41 @@ def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
     Deux assouplissements, pour ne pas faire tourner le client en rond : après un premier
     récapitulatif, une correction confirmée (« deux au lieu de quatre, c'est bien ça ? »)
     suffit ; et après un refus d'ici, une nouvelle QUESTION suivie d'une réponse suffit,
-    pour cette même demande (et, pour une commande, si elle redit le total)."""
+    pour cette même demande (et, pour une commande, si elle redit le total).
+
+    Une commande que le client fait répéter (« Comment ? ») : ce n'est pas une réponse, et ces
+    assouplissements tombent. Il faut redire le récapitulatif entier."""
     from .llm import _nombres_dits
 
     if echanges is None:
         return True
     propos, recapitule, refuse = "", "", False
+    a_redire, en_suspens = False, None
     for tour in echanges:
         texte = _propre(tour.get("content"))
         if tour.get("role") == "tool":
             if est_un_refus(texte):
-                refuse, propos = _signature(demande) in texte, ""
+                refuse, propos, en_suspens = _signature(demande) in texte, "", None
         elif tour.get("role") == "assistant" and texte:
+            en_suspens = None
             propos = f"{propos} {texte}".strip()
         elif tour.get("role") == "user" and texte:
+            # Une commande résumée de tête en « tout est bon ? » après un « comment ? » a été
+            # enregistrée sans que le client ait compris son total (appel 311, 23/12/2026) :
+            # le récapitulatif entier est à redire, et c'est à lui que le client répond.
+            if en_suspens:
+                # « Allô », puis « oui, c'est ça » sans que l'assistante ait reparlé : la même
+                # réponse, coupée en deux tours.
+                propos, recapitule, a_redire = en_suspens
+                en_suspens = None
+            if "total" in demande and _question_posee(propos) and _fait_repeter(texte):
+                en_suspens = (propos, recapitule, a_redire)
+                propos, recapitule, a_redire = "", "", True
+                continue
             # Une commande : la question doit au moins redire le total. « Autre chose ? »,
             # « Non merci » ne vaut pas accord.
-            if refuse and "?" in propos and ("total" not in demande
-                                             or dits.nombre_dit(propos, demande["total"])):
+            if refuse and not a_redire and "?" in propos and ("total" not in demande
+                                                              or dits.nombre_dit(propos, demande["total"])):
                 return True
             if _a_la_forme(propos, demande) and "total" in demande:
                 if _dit_cette_commande(propos, recapitule if "?" in propos else "", demande):
