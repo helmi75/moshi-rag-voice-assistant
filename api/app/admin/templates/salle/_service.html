@@ -52,7 +52,9 @@
                  data-etat="{{ t.etat }}" data-detail="{{ t.detail or t.mot }}"
                  {% if ouvert == "tables-%d"|format(t.id) %}open{% endif %}>
           <summary>{{ t.nom }} <span class="salle-etat" data-etat="{{ t.etat }}">{{ t.mot }}</span>
-            <small class="muted">{{ t.detail or "%d places"|format(t.places) }}</small></summary>
+            <small class="muted">{{ t.detail or "%d places"|format(t.places) }}</small>
+            {% if t.alerte %}<span class="chip chip-warn">Chevauchement</span>{% endif %}</summary>
+          {% if t.alerte %}<p>{{ t.alerte }}</p>{% endif %}
           {% if t.sans_reservation %}
           <p>Clients sans réservation, {{ t.detail }}.</p>
           <button id="rendre-{{ t.id }}" type="button" hx-post="{{ base }}/tables/{{ t.id }}/rendre">Libérer la table</button>

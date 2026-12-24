@@ -122,9 +122,11 @@ def _ecrire_tables(conn, reservation_id: int, tables: list[int]) -> None:
                      [(reservation_id, t) for t in tables])
 
 
-def placer(reservation_id: int) -> list[int]:
+def placer(reservation_id: int, garder: bool = False) -> list[int]:
     """Garde la table si elle convient encore, sinon la plus petite qui convient (à égalité,
-    l'ordre du plan). Rend les tables tenues ; vide = « à placer »."""
+    l'ordre du plan). `garder` : le groupe n'a pas grandi, une table encore libre reste la sienne
+    même trop petite, car c'est le restaurateur qui l'a choisie. Rend les tables tenues ;
+    vide = « à placer »."""
     with db.get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
         resa = conn.execute("SELECT * FROM reservations WHERE id = ?", (reservation_id,)).fetchone()
@@ -139,7 +141,8 @@ def placer(reservation_id: int) -> list[int]:
             return tenues
         prises = _prises(conn, resa["tenant_id"], fenetre, sauf=reservation_id)
         places = {t["id"]: t["places"] for t in tables}
-        if tenues and not prises.keys() & set(tenues) and sum(places[t] for t in tenues) >= resa["party_size"]:
+        assez = garder or sum(places[t] for t in tenues) >= resa["party_size"]
+        if tenues and assez and not prises.keys() & set(tenues):
             return tenues
         libres = [t for t in tables if t["id"] not in prises and t["places"] >= resa["party_size"]]
         choix = [min(libres, key=lambda t: t["places"])["id"]] if libres else []
@@ -147,11 +150,11 @@ def placer(reservation_id: int) -> list[int]:
         return choix
 
 
-def placer_sans_risque(reservation_id: int) -> None:
+def placer_sans_risque(reservation_id: int, garder: bool = False) -> None:
     """Appelée après chaque réservation, donc pendant un appel : une panne d'ici se journalise,
     la réservation déjà enregistrée reste « à placer »."""
     try:
-        placer(reservation_id)
+        placer(reservation_id, garder)
     except Exception as exc:
         logger.warning(f"réservation {reservation_id} non placée sur le plan ({type(exc).__name__}: {exc})")
 
@@ -193,6 +196,12 @@ def choisir(tenant_id: int, reservation_id: int, tables: list[int]) -> bool:
 
 # --- Le service ----------------------------------------------------------------------------
 
+def _trop_tot(resa, duree: int, maintenant: datetime) -> bool:
+    """Installer à midi la réservation de 20 h rendrait sa table avant le dîner."""
+    prevue = debut(resa)
+    return prevue is not None and maintenant < prevue - timedelta(minutes=duree)
+
+
 def installer(tenant_id: int, reservation_id: int) -> bool:
     maintenant = _maintenant()
     with db.get_conn() as conn:
@@ -208,6 +217,8 @@ def installer(tenant_id: int, reservation_id: int) -> bool:
         if resa["date"] != maintenant.date().isoformat() and not (
                 fenetre and fenetre[0] <= maintenant < fenetre[1]):
             raise salle.Refus("Cette réservation n'est pas pour aujourd'hui.")
+        if _trop_tot(resa, _duree(conn, tenant_id), maintenant):
+            raise salle.Refus(f"Cette réservation est pour {resa['time']} : il est trop tôt pour l'installer.")
         tenues = _tables_de(conn, reservation_id)
         if not tenues:
             raise salle.Refus("Choisissez d'abord une table.")
@@ -219,12 +230,15 @@ def installer(tenant_id: int, reservation_id: int) -> bool:
         for t in salle._tables(conn, tenant_id):
             if t["id"] in tenues and (_local(t["occupee_jusqu_a"]) or maintenant) > maintenant:
                 raise Conflit(f"{t['nom']} est encore occupée. Libérez-la d'abord.")
-        conn.execute("UPDATE reservations SET installee_at = ? WHERE id = ?", (horloge.utc_iso(horloge.maintenant()), reservation_id))
+        conn.execute("UPDATE reservations SET installee_at = ? WHERE id = ?",
+                     (horloge.utc_iso(horloge.maintenant()), reservation_id))
     return True
 
 
-def liberer(tenant_id: int, reservation_id: int) -> bool:
-    """Les clients sont partis, ou ne sont pas venus : la table est rendue, la réservation reste."""
+def liberer(tenant_id: int, reservation_id: int, partis: bool = False) -> bool:
+    """La table est rendue, la réservation reste. `partis` : l'écran montrait des clients à table.
+    Sinon c'est « Pas venu », refusé si un autre écran les a installés entre-temps : la table de
+    clients assis serait redonnée."""
     with db.get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
         resa = _resa(conn, tenant_id, reservation_id)
@@ -232,6 +246,8 @@ def liberer(tenant_id: int, reservation_id: int) -> bool:
             return False
         if resa["cancelled_at"]:
             raise Conflit("Cette réservation a été annulée.")
+        if resa["installee_at"] and not resa["liberee_at"] and not partis:
+            raise Conflit("Ces clients viennent d'être installés.")
         conn.execute("UPDATE reservations SET liberee_at = ? WHERE id = ? AND liberee_at IS NULL",
                      (horloge.utc_iso(horloge.maintenant()), reservation_id))
     return True
@@ -281,7 +297,8 @@ def service(tenant_id: int, instant: datetime) -> dict:
     for r in placees:
         par_table.setdefault(r["table_id"], []).append(r)
     for t in (t for e in espaces for t in e["tables"]):
-        t.update(etat=LIBRE, detail="", sans_reservation=False, resas=[])
+        t.update(etat=LIBRE, detail="", sans_reservation=False, resas=[], alerte="")
+        tenue_par = []
         jusqu_a = _local(t["occupee_jusqu_a"])
         if jusqu_a and maintenant <= instant + timedelta(minutes=1) and instant < jusqu_a:
             t.update(etat=OCCUPEE, detail=f"jusqu'à {jusqu_a:%H:%M}", sans_reservation=True)
@@ -290,12 +307,21 @@ def service(tenant_id: int, instant: datetime) -> dict:
             if not fenetre:
                 continue
             if r["date"] == instant.date().isoformat() or fenetre[0] <= instant < fenetre[1]:
+                r["installable"] = not r["installee_at"] and not _trop_tot(r, duree, maintenant)
+                r["attendue"] = fenetre[0] <= maintenant
                 t["resas"].append(r)
+                tenue_par.append((*fenetre, r))
             if r["installee_at"] and fenetre[0] <= instant < fenetre[1]:
                 t.update(etat=OCCUPEE, detail=r["customer_name"], sans_reservation=False)
             elif t["etat"] == LIBRE and _se_croisent(fenetre, (instant, demain)):
                 t.update(etat=RESERVEE, detail=f"{r['time']} {r['customer_name']}")
         t["mot"] = MOTS[t["etat"]]
+        # Durée rallongée après coup, clients en avance ou qui s'attardent : à lui de trancher.
+        tenue_par.sort(key=lambda x: x[0])
+        for (_, fin, avant), (depuis, _, apres) in zip(tenue_par, tenue_par[1:], strict=False):
+            if depuis < fin:
+                t["alerte"] = (f"{avant['time']} {avant['customer_name']} et {apres['time']} "
+                               f"{apres['customer_name']} se chevauchent sur cette table.")
     for e in espaces:
         e["libres"] = sum(t["etat"] == LIBRE for t in e["tables"])
     toutes = [t for e in espaces for t in e["tables"]]

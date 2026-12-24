@@ -174,7 +174,7 @@ class TestService:
         assert self._etat(t, deux)["mot"] == "Occupée"
         horloge_fixe(21, 50)                             # ils s'attardent : toujours là
         assert self._etat(t, deux)["etat"] == "occupee"
-        placement.liberer(t.id, resa["id"])
+        placement.liberer(t.id, resa["id"], partis=True)
         assert self._etat(t, deux)["etat"] == "libre"
 
     def test_un_oubli_de_liberer_ne_dure_pas_jusqu_au_lendemain(self, petite_salle, horloge_fixe):
@@ -192,7 +192,7 @@ class TestService:
         horloge_fixe(21, 5)
         with pytest.raises(placement.Conflit, match="Durand"):
             placement.installer(t.id, suivants["id"])
-        placement.liberer(t.id, premiers["id"])
+        placement.liberer(t.id, premiers["id"], partis=True)
         assert placement.installer(t.id, suivants["id"])
 
     def test_installer_demande_une_table_et_le_bon_jour(self, petite_salle):
@@ -218,6 +218,49 @@ class TestService:
         resa = _resa(t)
         placement.installer(t.id, resa["id"])
         assert reservations.update_reservation(resa["id"], date="2030-03-08")["installee_at"] is None
+
+    def test_pas_venu_puis_il_rappelle_et_vient_plus_tard(self, petite_salle, horloge_fixe):
+        t, _, (deux, quatre, _) = petite_salle
+        resa = _resa(t, "20:00")
+        horloge_fixe(20, 30)
+        placement.liberer(t.id, resa["id"])
+        assert _tables(_resa(t, "21:30")) == [deux]
+        decalee = reservations.update_reservation(resa["id"], time="21:30")
+        assert decalee["liberee_at"] is None and _tables(resa) == [quatre]
+
+    def test_pas_venu_ne_vide_pas_la_table_de_clients_installes_entre_temps(self, petite_salle, horloge_fixe):
+        t, _, (deux, _, _) = petite_salle
+        resa = _resa(t, "19:30")
+        horloge_fixe(19, 40)
+        placement.installer(t.id, resa["id"])
+        with pytest.raises(placement.Conflit, match="installés"):
+            placement.liberer(t.id, resa["id"])
+        assert self._etat(t, deux)["etat"] == "occupee"
+
+    def test_on_n_installe_pas_a_midi_la_reservation_du_soir(self, petite_salle, horloge_fixe):
+        t, _, (deux, quatre, _) = petite_salle
+        resa = _resa(t, "20:00")
+        horloge_fixe(12)
+        with pytest.raises(salle.Refus, match="trop tôt"):
+            placement.installer(t.id, resa["id"])
+        assert _tables(_resa(t, "20:00")) == [quatre]
+
+    def test_un_chevauchement_se_voit(self, petite_salle):
+        t, _, (deux, _, _) = petite_salle
+        _resa(t, "19:00")
+        _resa(t, "21:00", nom="Martin")
+        assert self._etat(t, deux)["alerte"] == ""
+        tenants.update_tenant(t.id, duree_table_min=180)
+        assert "Martin" in self._etat(t, deux)["alerte"]
+
+    def test_decaler_garde_la_table_trop_petite_choisie_a_la_main(self, petite_salle):
+        t, _, (_, quatre, _) = petite_salle
+        resa = _resa(t, couverts=5)
+        placement.choisir(t.id, resa["id"], [quatre])
+        reservations.update_reservation(resa["id"], time="19:45")
+        assert _tables(resa) == [quatre]
+        reservations.update_reservation(resa["id"], party_size=6)
+        assert _tables(resa) == []
 
 
 class TestCloisonnement:
@@ -332,7 +375,7 @@ class TestLEcran:
         refus = client.post(f"{base}/tables/{quatre}/occuper")
         assert refus.status_code == 409 and "déjà prise" in refus.text and 'id="plan"' in refus.text
         assert client.post(f"{base}/reservations/{groupe['id']}/installer").status_code == 422
-        assert client.post(f"{base}/reservations/{resa['id']}/liberer").status_code == 200
+        assert client.post(f"{base}/reservations/{resa['id']}/liberer", data={"partis": "1"}).status_code == 200
         assert client.post(f"{base}/tables/{quatre}/occuper").status_code == 200
         assert client.post(f"{base}/tables/{quatre}/rendre").status_code == 200
         assert client.post(f"{base}/placer").status_code == 200
@@ -359,7 +402,7 @@ class TestLEcran:
             if g != "/placer":
                 assert client.post(chez_moi + g, data={"table": deux}).status_code == 409
         assert client.get(chez_lui).status_code == 403
-        assert client.get(f"{chez_moi}/reservations/{resa['id']}/choix").status_code == 404
+        assert client.get(f"{chez_moi}/reservations/{resa['id']}/choix").status_code == 422
         assert _tables(resa) == [deux] and reservations.get_reservation(resa["id"])["liberee_at"] is None
 
     def test_la_duree_se_regle(self, petite_salle, resto):  # noqa: F811

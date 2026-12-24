@@ -3,11 +3,11 @@
     {{ r.party_size }} personne{{ "s" if r.party_size > 1 }}{% if r.installee_at %} <span class="chip">Installée à {{ r.installee_at | heure_paris }}</span>{% endif %}
     {% if r.notes %}<small class="muted">{{ r.notes }}</small>{% endif %}</p>
   <div class="plat-actions">
-    {% if table and en_direct and not r.installee_at %}
+    {% if table and en_direct and r.installable %}
     <button id="installer-{{ r.id }}" type="button" hx-post="{{ base }}/reservations/{{ r.id }}/installer" hx-vals='{"ouvert": "tables-{{ table.id }}"}'>Installer</button>
     {% endif %}
-    {% if table and en_direct %}
-    <button id="liberer-{{ r.id }}" type="button" class="{{ '' if r.installee_at else 'secondary' }}" hx-post="{{ base }}/reservations/{{ r.id }}/liberer" hx-vals='{"ouvert": "tables-{{ table.id }}"}'
+    {% if table and en_direct and r.attendue %}
+    <button id="liberer-{{ r.id }}" type="button" class="{{ '' if r.installee_at else 'secondary' }}" hx-post="{{ base }}/reservations/{{ r.id }}/liberer" hx-vals='{"ouvert": "tables-{{ table.id }}", "partis": "{{ 1 if r.installee_at }}"}'
             {% if not r.installee_at %}hx-confirm="{{ r.customer_name }} n'est pas venu ? La table redevient libre, la réservation reste dans le calendrier."{% endif %}>{{ "Libérer la table" if r.installee_at else "Pas venu" }}</button>
     {% endif %}
     <button id="choisir-{{ r.id }}" type="button" class="secondary" hx-get="{{ base }}/reservations/{{ r.id }}/choix"

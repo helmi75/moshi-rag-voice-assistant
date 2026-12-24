@@ -89,8 +89,11 @@ def update_reservation(reservation_id: int, **fields) -> Optional[dict]:
     assignments = ", ".join(f"{k} = ?" for k in updates)
     with db.get_conn() as conn:
         avant = conn.execute("SELECT * FROM reservations WHERE id = ?", (reservation_id,)).fetchone()
-        if avant and updates.get("date", avant["date"]) != avant["date"]:
-            # Reportée : l'arrivée et le départ notés valaient pour l'ancien jour.
+        reportee = avant and updates.get("date", avant["date"]) != avant["date"]
+        decalee = avant and updates.get("time", avant["time"]) != avant["time"]
+        if reportee or (decalee and avant["liberee_at"]):
+            # L'arrivée et le départ notés valaient pour l'ancienne heure. « Pas venu » à 20 h, le
+            # client rappelle et vient à 21 h 30 : il lui faut de nouveau une table.
             assignments += ", installee_at = NULL, liberee_at = NULL"
         conn.execute(
             f"UPDATE reservations SET {assignments} WHERE id = ?",  # noqa: S608 — fragments du code, valeurs liées par ?
@@ -101,7 +104,7 @@ def update_reservation(reservation_id: int, **fields) -> Optional[dict]:
         ).fetchone()
     # Une note corrigée ne rejoue pas le choix du restaurateur (cinq personnes à une table de quatre).
     if row and any(row[c] != avant[c] for c in ("date", "time", "party_size")):
-        placement.placer_sans_risque(reservation_id)
+        placement.placer_sans_risque(reservation_id, garder=row["party_size"] <= avant["party_size"])
     return dict(row) if row else None
 
 

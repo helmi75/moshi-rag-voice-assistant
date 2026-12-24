@@ -8,7 +8,7 @@ from datetime import date, datetime, time
 from typing import Optional
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
 from .. import db, horloge, placement, salle
@@ -88,7 +88,7 @@ def fragment_choix(request: Request, tenant_id: int, reservation_id: Identifiant
     tenant = deps.resolve_tenant(tenant_id, user)
     choix = placement.choix(tenant.id, reservation_id)
     if choix is None:
-        raise HTTPException(status_code=404)
+        return _refuser(request, "Cette réservation est annulée ou déjà terminée.")
     return deps.templates.TemplateResponse(request, "salle/_choix.html", {
         **choix, "base": f"/admin/tenants/{tenant.id}/salle/service"})
 
@@ -134,9 +134,9 @@ def reservation_installer(request: Request, tenant_id: int, reservation_id: Iden
 @router.post(_BASE + "/reservations/{reservation_id}/liberer", dependencies=_ECRITURE)
 def reservation_liberer(request: Request, tenant_id: int, reservation_id: Identifiant,
                         user: User = Depends(deps.current_user), vue: _Vue = Depends(),
-                        ouvert: str = Form("")):
+                        ouvert: str = Form(""), partis: str = Form("")):
     return _agir(request, deps.resolve_tenant(tenant_id, user), vue, placement.liberer, reservation_id,
-                 ouvert=ouvert)
+                 partis == "1", ouvert=ouvert)
 
 
 @router.post(_BASE + "/tables/{table_id}/occuper", dependencies=_ECRITURE)

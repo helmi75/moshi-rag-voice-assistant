@@ -396,12 +396,6 @@ for (const nom of ["htmx:responseError", "htmx:sendError", "htmx:timeout"]) {
     construire();
   });
 }
-// Une seule fiche ouverte par groupe : le plan qui arrive, posé avant que l'ancien ne parte, se
-// verrait refermer la sienne, et le clavier perdrait sa place.
-document.addEventListener("htmx:beforeSwap", (event) => {
-  if (event.detail.target?.id !== "plan") return;
-  for (const fiche of plan().querySelectorAll("details[name]")) fiche.removeAttribute("name");
-});
 document.addEventListener("htmx:afterSwap", () => {
   echec.hidden = true;
   // Recharger la page doit montrer le même étage.
@@ -412,6 +406,7 @@ document.addEventListener("htmx:afterSwap", () => {
 if (service) {
   const FIGE_APRES_MS = 35000;      // trois rechargements manqués
   const REFUS_LU_MS = 15000;        // un refus reste affiché le temps d'être lu
+  const DOIGT_OUBLIE_MS = 10000;    // une levée du doigt jamais reçue ne fige pas l'écran
   const CHOIX_OUBLIE_MS = 90000;    // un choix de table laissé ouvert ne fige pas l'écran
   const coupe = document.getElementById("salle-coupe");
   let recu = Date.now();
@@ -419,21 +414,24 @@ if (service) {
   let choixDepuis = 0;              // 0 = personne ne choisit de table
   let refusA = 0;
   let reglageA = 0;                 // dernière frappe dans le jour ou l'heure
-  let doigtPose = false;
+  let doigtDepuis = 0;              // 0 = aucun doigt posé
   let ficheDemandee = null;
   const estAuto = (event) => event.detail.requestConfig?.path?.includes("auto=1");
 
-  document.addEventListener("pointerdown", () => { doigtPose = true; });
+  document.addEventListener("pointerdown", (event) => { if (event.button === 0) doigtDepuis = Date.now(); });
   // Le clic suit la levée du doigt : on attend qu'il soit passé.
   for (const fin of ["pointerup", "pointercancel"]) {
-    document.addEventListener(fin, () => setTimeout(() => { doigtPose = false; }, 50));
+    document.addEventListener(fin, () => setTimeout(() => { doigtDepuis = 0; }, 50));
   }
   document.addEventListener("input", (event) => {
     if (event.target.closest?.(".salle-choix")) choixDepuis = Date.now();
     if (event.target.closest?.(".salle-quand")) reglageA = Date.now();
   });
   document.addEventListener("htmx:configRequest", (event) => {
-    if (!event.detail.path.includes("auto=1")) return;
+    if (!event.detail.path.includes("auto=1")) {
+      event.detail.timeout = 0;     // hérité du rechargement : un geste lent n'est pas un geste perdu
+      return;
+    }
     ficheDemandee = plan().querySelector("details[data-objet][open]")?.dataset.objet ?? null;
     if (ficheDemandee) event.detail.parameters.ouvert = ficheDemandee;
   });
@@ -445,8 +443,11 @@ if (service) {
   });
   document.addEventListener("htmx:beforeSwap", (event) => {
     const { xhr, target } = event.detail;
-    if (target?.id?.startsWith("choix-")) { choixDepuis = Date.now(); return; }
-    if (xhr.status === 409 || xhr.status === 422) refusA = Date.now();
+    if (target?.id?.startsWith("choix-")) { if (xhr.status === 200) choixDepuis = Date.now(); return; }
+    if (xhr.status === 409 || xhr.status === 422) {
+      refusA = Date.now();
+      dernier = "";                 // le rechargement suivant effacera le message, même si rien n'a changé
+    }
     if (target?.id !== "plan") return;
     if (estAuto(event)) {
       if (xhr.status !== 200) return;
@@ -454,7 +455,7 @@ if (service) {
       const ouverte = plan().querySelector("details[data-objet][open]")?.dataset.objet ?? null;
       const choisit = choixDepuis && Date.now() - choixDepuis < CHOIX_OUBLIE_MS;
       const regle = Date.now() - reglageA < 5000 || Date.now() - refusA < REFUS_LU_MS;
-      if (doigtPose || choisit || regle || ouverte !== ficheDemandee || xhr.responseText === dernier) {
+      if (Date.now() - doigtDepuis < DOIGT_OUBLIE_MS || choisit || regle || ouverte !== ficheDemandee || xhr.responseText === dernier) {
         event.detail.shouldSwap = false;
         return;
       }
@@ -468,3 +469,11 @@ if (service) {
   });
   setInterval(() => { coupe.hidden = Date.now() - recu < FIGE_APRES_MS; }, 1000);
 }
+
+// En dernier : un rechargement retenu ci-dessus laisse la page, donc ses fiches, telles quelles.
+// Une seule fiche ouverte par groupe : le plan qui arrive, posé avant que l'ancien ne parte, se
+// verrait refermer la sienne, et le clavier perdrait sa place.
+document.addEventListener("htmx:beforeSwap", (event) => {
+  if (event.detail.target?.id !== "plan" || !event.detail.shouldSwap) return;
+  for (const fiche of plan().querySelectorAll("details[name]")) fiche.removeAttribute("name");
+});

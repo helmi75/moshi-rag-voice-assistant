@@ -59,6 +59,15 @@ GARDE_FOUS = [
         panne="un défaut du plan ferait échouer une réservation en plein appel",
     ),
     GardeFou(
+        nom="Réservations sur les tables : « Pas venu » sur des clients déjà installés",
+        fichier="api/app/placement.py",
+        avant='if resa["installee_at"] and not resa["liberee_at"] and not partis:',
+        apres="if False:",
+        tests=["test_placement.py"],
+        k="installes_entre_temps",
+        panne="la table de clients assis serait redonnée à d'autres",
+    ),
+    GardeFou(
         nom="Réservations sur les tables : la réservation d'un autre établissement",
         fichier="api/app/placement.py",
         avant='conn.execute("SELECT * FROM reservations WHERE id = ? AND tenant_id = ?",',
