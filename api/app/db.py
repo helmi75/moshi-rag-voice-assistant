@@ -479,6 +479,44 @@ CREATE TABLE IF NOT EXISTS commande_lignes (
 );
 CREATE INDEX IF NOT EXISTS idx_commande_lignes_commande ON commande_lignes(commande_id);
 """,
+    # v28 — ASSISTANTE-213 : le plan de salle. Positions et dimensions en CENTIMÈTRES. Une
+    #  table et un décor n'ont pas de tenant_id : ils le tiennent de leur espace.
+    """
+CREATE TABLE IF NOT EXISTS salle_espaces (
+    id INTEGER PRIMARY KEY,
+    tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    nom TEXT NOT NULL,
+    genre TEXT NOT NULL DEFAULT 'salle' CHECK (genre IN ('salle', 'terrasse')),
+    largeur INTEGER NOT NULL,
+    profondeur INTEGER NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_salle_espaces_tenant ON salle_espaces(tenant_id, position);
+
+CREATE TABLE IF NOT EXISTS salle_tables (
+    id INTEGER PRIMARY KEY,
+    espace_id INTEGER NOT NULL REFERENCES salle_espaces(id) ON DELETE CASCADE,
+    nom TEXT NOT NULL,
+    forme TEXT NOT NULL CHECK (forme IN ('ronde', 'rectangle')),
+    places INTEGER NOT NULL,
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    rotation INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_salle_tables_espace ON salle_tables(espace_id);
+
+CREATE TABLE IF NOT EXISTS salle_decors (
+    id INTEGER PRIMARY KEY,
+    espace_id INTEGER NOT NULL REFERENCES salle_espaces(id) ON DELETE CASCADE,
+    genre TEXT NOT NULL CHECK (genre IN ('mur', 'bar', 'plante')),
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
+    largeur INTEGER NOT NULL,
+    profondeur INTEGER NOT NULL,
+    rotation INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_salle_decors_espace ON salle_decors(espace_id);
+""",
 ]
 
 

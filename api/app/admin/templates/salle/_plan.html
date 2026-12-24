@@ -1,0 +1,134 @@
+{% set base = "/admin/tenants/%d/salle"|format(tenant.id) %}
+<section id="plan" data-base="{{ base }}" hx-target="#plan" hx-swap="outerHTML"
+         {% if espace %}data-largeur="{{ espace.largeur }}" data-profondeur="{{ espace.profondeur }}" data-genre="{{ espace.genre }}"{% endif %}>
+  {% if erreur %}
+  <div class="callout" role="alert" style="background: var(--app-bad-soft)">
+    <b>Rien n'a été enregistré</b> {{ erreur }}
+  </div>
+  {% endif %}
+
+  {% if espace %}
+  <div class="salle-barre">
+    <nav class="segmented" aria-label="Étages et terrasses">
+      {% for e in espaces %}
+      <a href="/admin/tenants/{{ tenant.id }}/salle?espace={{ e.id }}" hx-get="{{ base }}/_plan?espace={{ e.id }}"
+         {% if e.id == espace.id %}aria-current="true"{% endif %}>{{ e.nom }}</a>
+      {% endfor %}
+    </nav>
+    <div class="salle-vues" role="toolbar" aria-label="Vue du plan" hidden>
+      <button type="button" class="secondary" data-vue-salle="relief">Relief</button>
+      <button type="button" class="secondary" data-vue-salle="plat">À plat</button>
+    </div>
+  </div>
+
+  <div class="salle-colonnes">
+    <div>
+      <div id="dessin" class="salle-dessin">
+        <p class="muted">Le dessin ne s'affiche pas sur cet appareil. La liste des tables permet les mêmes réglages.</p>
+      </div>
+      <div class="salle-outils">
+        <form hx-post="{{ base }}/espaces/{{ espace.id }}/tables">
+          <label>Places <input name="places" type="number" min="1" max="{{ salle.PLACES_MAX }}" value="4" required inputmode="numeric"></label>
+          <button name="forme" value="ronde">+ Table ronde</button>
+          <button name="forme" value="rectangle">+ Table rectangulaire</button>
+        </form>
+        <form hx-post="{{ base }}/espaces/{{ espace.id }}/decors">
+          {% for genre, d in salle.DECORS.items() %}
+          <button class="secondary" name="genre" value="{{ genre }}">+ {{ d[0] }}</button>
+          {% endfor %}
+        </form>
+      </div>
+    </div>
+
+    <article class="card salle-liste">
+      <h2>{{ espace.nom }}</h2>
+      <p class="card-sub">{{ salle.GENRES[espace.genre] }}, {{ espace.largeur|metres }} m sur {{ espace.profondeur|metres }} m.
+        {{ espace.tables|length }} table{{ "s" if espace.tables|length > 1 }}, {{ espace.places }} place{{ "s" if espace.places > 1 }}.</p>
+
+      {% for t in espace.tables %}
+      <details name="objet" data-objet="tables-{{ t.id }}" data-nom="{{ t.nom }}" data-forme="{{ t.forme }}"
+               data-places="{{ t.places }}" data-x="{{ t.x }}" data-y="{{ t.y }}" data-rotation="{{ t.rotation }}"
+               {% if ouvert == "tables-%d"|format(t.id) %}open{% endif %}>
+        <summary>{{ t.nom }} <small class="muted">{{ salle.FORMES[t.forme]|lower }}, {{ t.places }} place{{ "s" if t.places > 1 }}</small></summary>
+        <form hx-post="{{ base }}/tables/{{ t.id }}">
+          <div class="salle-champs">
+            <label>Nom <input name="nom" required maxlength="{{ salle.NOM_TABLE_MAX }}" value="{{ t.nom }}"></label>
+            <label>Places <input name="places" type="number" min="1" max="{{ salle.PLACES_MAX }}" required value="{{ t.places }}"></label>
+            <label>Forme <select name="forme">{% for f, mot in salle.FORMES.items() %}<option value="{{ f }}"{% if f == t.forme %} selected{% endif %}>{{ mot }}</option>{% endfor %}</select></label>
+            <label>Rotation (°) <input name="rotation" type="number" min="0" max="345" step="{{ salle.PAS_ROTATION }}" required value="{{ t.rotation }}"></label>
+            <label>Depuis la gauche (m) <input name="x" required inputmode="decimal" value="{{ t.x|metres }}"></label>
+            <label>Depuis le fond (m) <input name="y" required inputmode="decimal" value="{{ t.y|metres }}"></label>
+          </div>
+          <div class="plat-actions">
+            <button type="submit">Enregistrer</button>
+            <button type="button" class="secondary" hx-post="{{ base }}/tables/{{ t.id }}/supprimer"
+                    hx-confirm="Supprimer la table {{ t.nom }} ?">Supprimer</button>
+          </div>
+        </form>
+      </details>
+      {% else %}
+      <p class="muted">Aucune table ici. Choisissez le nombre de places, puis « + Table ronde » ou « + Table rectangulaire ».</p>
+      {% endfor %}
+
+      {% if espace.decors %}<h3>Décor</h3>{% endif %}
+      {% for d in espace.decors %}
+      <details name="objet" data-objet="decors-{{ d.id }}" data-genre="{{ d.genre }}" data-x="{{ d.x }}" data-y="{{ d.y }}"
+               data-largeur="{{ d.largeur }}" data-profondeur="{{ d.profondeur }}" data-rotation="{{ d.rotation }}"
+               {% if ouvert == "decors-%d"|format(d.id) %}open{% endif %}>
+        <summary>{{ salle.DECORS[d.genre][0] }} <small class="muted">{{ d.largeur|metres }} m sur {{ d.profondeur|metres }} m</small></summary>
+        <form hx-post="{{ base }}/decors/{{ d.id }}">
+          <div class="salle-champs">
+            <label>Longueur (m) <input name="largeur" required inputmode="decimal" value="{{ d.largeur|metres }}"></label>
+            <label>Épaisseur (m) <input name="profondeur" required inputmode="decimal" value="{{ d.profondeur|metres }}"></label>
+            <label>Rotation (°) <input name="rotation" type="number" min="0" max="345" step="{{ salle.PAS_ROTATION }}" required value="{{ d.rotation }}"></label>
+            <label>Depuis la gauche (m) <input name="x" required inputmode="decimal" value="{{ d.x|metres }}"></label>
+            <label>Depuis le fond (m) <input name="y" required inputmode="decimal" value="{{ d.y|metres }}"></label>
+          </div>
+          <div class="plat-actions">
+            <button type="submit">Enregistrer</button>
+            <button type="button" class="secondary" hx-post="{{ base }}/decors/{{ d.id }}/supprimer"
+                    hx-confirm="Supprimer cet élément de décor ?">Supprimer</button>
+          </div>
+        </form>
+      </details>
+      {% endfor %}
+
+      <h3>L'espace</h3>
+      <details>
+        <summary>Modifier cet espace</summary>
+        <form hx-post="{{ base }}/espaces/{{ espace.id }}">
+          {% set v = espace %}{% include "salle/_champs_espace.html" %}
+          <div class="plat-actions">
+            <button type="submit">Enregistrer</button>
+            {% if espaces|length > 1 %}
+            <button type="button" class="secondary" hx-post="{{ base }}/espaces/{{ espace.id }}/ordre" hx-vals='{"sens": "-1"}'>Avancer l'onglet</button>
+            <button type="button" class="secondary" hx-post="{{ base }}/espaces/{{ espace.id }}/ordre" hx-vals='{"sens": "1"}'>Reculer l'onglet</button>
+            {% endif %}
+            <button type="button" class="secondary" hx-post="{{ base }}/espaces/{{ espace.id }}/supprimer"
+                    hx-confirm="Supprimer « {{ espace.nom }} » et ses {{ espace.tables|length }} table(s) ? C'est définitif.">Supprimer l'espace</button>
+          </div>
+        </form>
+      </details>
+      {% if espaces|length < salle.ESPACES_MAX %}
+      <details>
+        <summary>Ajouter un espace</summary>
+        <form hx-post="{{ base }}/espaces">
+          <input type="hidden" name="courant" value="{{ espace.id }}">
+          {% set v = none %}{% include "salle/_champs_espace.html" %}
+          <div class="plat-actions"><button type="submit">Ajouter</button></div>
+        </form>
+      </details>
+      {% endif %}
+    </article>
+  </div>
+  {% else %}
+  <article class="card">
+    <h2>Commencez par un premier espace</h2>
+    <p class="card-sub">Une salle, un étage ou une terrasse, avec ses dimensions approximatives. Vous poserez ensuite les tables.</p>
+    <form hx-post="{{ base }}/espaces">
+      {% set v = none %}{% set premier = true %}{% include "salle/_champs_espace.html" %}
+      <div class="plat-actions"><button type="submit">Créer cet espace</button></div>
+    </form>
+  </article>
+  {% endif %}
+</section>

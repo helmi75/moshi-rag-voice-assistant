@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Plan de salle — {{ tenant.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Plan de salle</h1>
+    <p class="lede">Dessinez les étages, la terrasse et les tables de {{ tenant.name }}.
+       Glissez une table pour la placer ; chaque geste est enregistré aussitôt.</p>
+  </div>
+</div>
+<div class="callout" id="salle-echec" role="alert" style="background: var(--app-bad-soft)" hidden>
+  <b>Rien n'a été enregistré</b> La connexion ou la session est perdue. Rechargez la page.
+</div>
+{% include "salle/_plan.html" %}
+<script type="module" src="{{ statique('salle.js') }}"></script>
+{% endblock %}

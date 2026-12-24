@@ -241,6 +241,7 @@ def delete_tenant(tenant_id: int) -> None:
         # Leurs lignes et leurs options suivent (ON DELETE CASCADE).
         conn.execute("DELETE FROM commandes WHERE tenant_id = ?", (tenant_id,))
         conn.execute("DELETE FROM carte_articles WHERE tenant_id = ?", (tenant_id,))
+        conn.execute("DELETE FROM salle_espaces WHERE tenant_id = ?", (tenant_id,))
         conn.execute("DELETE FROM calls WHERE tenant_id = ?", (tenant_id,))
         conn.execute("DELETE FROM messages WHERE tenant_id = ?", (tenant_id,))
         conn.execute("DELETE FROM users WHERE tenant_id = ?", (tenant_id,))

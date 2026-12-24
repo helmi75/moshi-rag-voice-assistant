@@ -30,13 +30,18 @@ _COMPTES = "SELECT email, role, created_at FROM users WHERE tenant_id = ? ORDER 
 
 # Les commandes à emporter (ASSISTANTE-208), un fichier par table. Chaque requête est bornée
 # par `tenant_id`, y compris à travers la jointure.
-_A_EMPORTER = {
+_PAR_FONCTION = {
     "carte.csv": "SELECT * FROM carte_articles WHERE tenant_id = ? ORDER BY position, id",
     "carte_options.csv": "SELECT o.* FROM carte_options o JOIN carte_articles a "
                          "ON a.id = o.article_id WHERE a.tenant_id = ? ORDER BY o.id",
     "commandes.csv": "SELECT * FROM commandes WHERE tenant_id = ? ORDER BY id",
     "commande_lignes.csv": "SELECT l.* FROM commande_lignes l JOIN commandes c "
                            "ON c.id = l.commande_id WHERE c.tenant_id = ? ORDER BY l.id",
+    "salle_espaces.csv": "SELECT * FROM salle_espaces WHERE tenant_id = ? ORDER BY position, id",
+    "salle_tables.csv": "SELECT t.* FROM salle_tables t JOIN salle_espaces e "
+                        "ON e.id = t.espace_id WHERE e.tenant_id = ? ORDER BY t.id",
+    "salle_decors.csv": "SELECT d.* FROM salle_decors d JOIN salle_espaces e "
+                        "ON e.id = d.espace_id WHERE e.tenant_id = ? ORDER BY d.id",
 }
 
 
@@ -135,6 +140,8 @@ def _lisez_moi(tenant: dict, nb_audio: int) -> str:
         "- carte.csv, carte_options.csv : la carte à emporter (prix en centimes).",
         "- commandes.csv, commande_lignes.csv : les commandes à emporter et leur détail, "
         "annulées comprises (montants en centimes).",
+        "- salle_espaces.csv, salle_tables.csv, salle_decors.csv : le plan de salle "
+        "(positions et dimensions en centimètres).",
         "- appels.csv : tous les appels, avec leur résumé et leur transcription.",
         "- messages.csv : les messages laissés à l'équipe.",
         "- comptes.csv : les comptes de connexion (e-mail, rôle, date de création). "
@@ -165,7 +172,7 @@ def construire(tenant_id: int) -> Path:
         msgs, c_msgs = _table(
             conn, "SELECT * FROM messages WHERE tenant_id = ? ORDER BY id", tenant_id)
         comptes, c_comptes = _table(conn, _COMPTES, tenant_id)
-        a_emporter = {nom: _table(conn, requete, tenant_id) for nom, requete in _A_EMPORTER.items()}
+        par_fonction = {nom: _table(conn, requete, tenant_id) for nom, requete in _PAR_FONCTION.items()}
 
     _DOSSIER.mkdir(parents=True, exist_ok=True)
     _menage()
@@ -185,7 +192,7 @@ def construire(tenant_id: int) -> Path:
             archive.writestr("etablissement.json", json.dumps(
                 fiche, ensure_ascii=False, indent=2, default=str).encode("utf-8"))
             archive.writestr("reservations.csv", _csv(resas, c_resas))
-            for fichier, (lignes, colonnes) in a_emporter.items():
+            for fichier, (lignes, colonnes) in par_fonction.items():
                 archive.writestr(fichier, _csv(lignes, colonnes))
             archive.writestr("appels.csv", _csv(appels, c_appels))
             archive.writestr("messages.csv", _csv(msgs, c_msgs))

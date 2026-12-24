@@ -96,6 +96,14 @@ en tâche de fond : le résultat de l'outil revient au modèle sans attendre le 
 Le nom de la dernière réservation du numéro est **proposé** dans le prompt
 (`reservations.dernier_nom`), jamais présumé, et seulement s'il ressemble à un nom.
 
+## Le plan de salle
+
+Le serveur ne tient que des positions, en centimètres (`salle.py`), et rend le plan en liste ;
+`static/salle.js` en tire le dessin en relief avec three.js, dans le navigateur. Le VPS n'a donc
+pas besoin de carte graphique, et un appareil sans 3D garde la liste et ses formulaires. three.js
+est servi d'ici, réduit aux classes utilisées, pour ne pas ouvrir la CSP à un autre site. Aucun
+outil du modèle ne connaît le plan.
+
 ## Données
 
 SQLite (`data/app.db`, volume `api_data`), migrations numérotées par `PRAGMA

@@ -71,7 +71,7 @@ def purger() -> dict:
     with db.get_conn() as conn:
         comptes["messages"] = conn.execute(
             "DELETE FROM messages WHERE tenant_id = ?", (tenant_id,)).rowcount
-        # La carte reste : c'est un réglage de l'établissement d'essai, pas une trace.
+        # La carte et le plan de salle restent : ce sont des réglages de l'établissement d'essai, pas des traces.
         comptes["commandes"] = conn.execute(
             "DELETE FROM commandes WHERE tenant_id = ?", (tenant_id,)).rowcount
         comptes["appels"] = conn.execute(

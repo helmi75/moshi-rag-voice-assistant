@@ -278,6 +278,15 @@ Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
 | K14 | (Helmi, au téléphone) Le premier appel après un déploiement, avec une commande passée avant l'ouverture | Pas de blanc de plusieurs secondes ; « prêt à l'ouverture, à … ». Dans le journal de l'appel, `file_ligne_max_ms` sous 1 000 | |
 | K5 | Sur la tablette de cuisine : « Activer le son », « Plein écran », puis une nouvelle commande | Le son s'entend depuis le plan de travail ; l'écran reste allumé | |
 
+## PS. Plan de salle (ASSISTANTE-213)
+
+| # | À faire | Attendu | OK ? |
+|---|---|---|---|
+| PS1 🤖 | Un établissement → **Plan de salle** → créer un espace, ajouter une table ronde et une rectangulaire, en renommer une, en supprimer une | Le dessin et la liste suivent à chaque fois ; deux tables ne peuvent pas porter le même nom | |
+| PS2 🤖 | « Relief », puis « À plat », en clair et en sombre, sur ordinateur et téléphone | Tout l'espace tient dans le cadre, les noms se lisent | |
+| PS3 🤖 | Glisser une table à la souris, recharger la page | Elle est restée où on l'a posée | |
+| PS4 | (Helmi, sur la tablette) Dessiner trois étages et une terrasse, glisser les tables au doigt | Le geste suit le doigt ; la page défile encore quand on glisse à côté d'une table | |
+
 ## S. En cas de panne : le renvoi vers le restaurant (ASSISTANTE-118)
 
 À faire **hors service** : pendant un essai, l'assistante ne prend aucun appel de

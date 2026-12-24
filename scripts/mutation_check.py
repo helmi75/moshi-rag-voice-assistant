@@ -41,6 +41,24 @@ class GardeFou:
 
 GARDE_FOUS = [
     GardeFou(
+        nom="Plan de salle : une table ne se lit que par son établissement",
+        fichier="api/app/salle.py",
+        avant='"JOIN salle_espaces e ON e.id = o.espace_id WHERE o.id = ? AND e.tenant_id = ?",',
+        apres='"JOIN salle_espaces e ON e.id = o.espace_id WHERE o.id = ? AND ? IS NOT NULL",',
+        tests=["test_salle.py"],
+        k="voisin",
+        panne="un restaurateur déplacerait ou supprimerait les tables d'un autre",
+    ),
+    GardeFou(
+        nom="Plan de salle : un espace ne se lit que par son établissement",
+        fichier="api/app/salle.py",
+        avant='conn.execute("SELECT * FROM salle_espaces WHERE id = ? AND tenant_id = ?",',
+        apres='conn.execute("SELECT * FROM salle_espaces WHERE id = ? AND ? IS NOT NULL",',
+        tests=["test_salle.py"],
+        k="voisin",
+        panne="un restaurateur ajouterait des tables chez un autre",
+    ),
+    GardeFou(
         nom="Commande au téléphone : « Comment ? » n'est pas un accord",
         fichier="api/app/accord.py",
         avant='if "total" in demande and _question_posee(propos) and _fait_repeter(texte):',
