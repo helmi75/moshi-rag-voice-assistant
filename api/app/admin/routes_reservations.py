@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from .. import calls, db, disponibilite, horloge, reservations, tenants
+from .. import calls, db, disponibilite, horloge, placement, reservations, tenants
 from ..users import User
 from . import calendrier, deps, presenters
 
@@ -44,6 +44,7 @@ def _portee(user: User, tenant_id: Optional[int]) -> list:
 async def _lire(portee: list, debut: str, fin: str) -> list[dict]:
     """Les réservations de la période, dans le carnet de chaque établissement affiché."""
     lignes = await db.hors_boucle(reservations.entre, debut, fin, [t.id for t in portee])
+    await db.hors_boucle(placement.annoter, lignes)
     return [calendrier.interne(r, r["tenant_id"]) for r in lignes]
 
 
@@ -184,6 +185,7 @@ def _cle_interne(ref: str) -> Optional[int]:
 def _contexte_fiche(request: Request, tenant, resa: dict) -> dict:
     from .routes_calls import _pane_context
 
+    placement.annoter([resa])
     appel = calls.appel_d_une_reservation(tenant.id, resa["id"])
     # La conversation : le panneau de la fiche d'appel, tel quel.
     panneau = _pane_context(request, appel) if appel else {}
@@ -221,7 +223,7 @@ def _fragment(request: Request, user: User, resa: dict, rendu: str, *, edition=F
     """La même réservation, en ligne de tableau (liste) ou en carte (calendrier)."""
     if rendu == "carte":
         gabarit = "reservations/_carte_edition.html" if edition else "reservations/_carte.html"
-        contexte = {"r": calendrier.interne(resa, resa["tenant_id"])}
+        contexte = {"r": calendrier.interne(placement.annoter([resa])[0], resa["tenant_id"])}
     else:
         gabarit = "reservations/_row_edit.html" if edition else "reservations/_row.html"
         contexte = {"r": resa}

@@ -285,6 +285,12 @@ Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
 | PS1 🤖 | Un établissement → **Plan de salle** → créer un espace, ajouter une table ronde et une rectangulaire, en renommer une, en supprimer une | Le dessin et la liste suivent à chaque fois ; deux tables ne peuvent pas porter le même nom | |
 | PS2 🤖 | « Relief », puis « À plat », en clair et en sombre, sur ordinateur et téléphone | Tout l'espace tient dans le cadre, les noms se lisent | |
 | PS3 🤖 | Glisser une table à la souris, recharger la page | Elle est restée où on l'a posée | |
+| PS5 🤖 | **Plan de salle** → mode Service, une réservation dans l'heure | Sa table est « Réservée », avec le nom et l'heure ; « Installer » la passe « Occupée », « Libérer la table » la rend | |
+| PS6 🤖 | Un groupe plus grand que la plus grande table | Réservation enregistrée, dans « À placer » ; on lui choisit plusieurs tables | |
+| PS7 🤖 | Deux écrans ouverts ; occuper la même table sur les deux | Le second dit que la table est déjà prise et se met à jour | |
+| PS8 🤖 | Réserver chez un restaurant sans plan de salle | Tout est comme avant, aucune mention de table | |
+| PS9 | (Helmi, au téléphone, le plan ouvert à côté) Réserver une table | La table se colore en 10 secondes environ, avec le nom et l'heure ; Marie n'en parle pas | |
+| PS10 | (Helmi, sur la tablette) Déplacer cette réservation sur une autre table, puis l'installer | Le plan suit | |
 | PS4 | (Helmi, sur la tablette) Dessiner trois étages et une terrasse, glisser les tables au doigt | Le geste suit le doigt ; la page défile encore quand on glisse à côté d'une table | |
 
 ## S. En cas de panne : le renvoi vers le restaurant (ASSISTANTE-118)

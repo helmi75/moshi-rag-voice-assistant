@@ -1,6 +1,6 @@
 {% set base = "/admin/tenants/%d/salle"|format(tenant.id) %}
 <section id="plan" data-base="{{ base }}" hx-target="#plan" hx-swap="outerHTML"
-         {% if espace %}data-largeur="{{ espace.largeur }}" data-profondeur="{{ espace.profondeur }}" data-genre="{{ espace.genre }}" data-espace="{{ espace.id }}"{% endif %}>
+         {% if espace %}data-largeur="{{ espace.largeur }}" data-profondeur="{{ espace.profondeur }}" data-genre="{{ espace.genre }}" data-adresse="?espace={{ espace.id }}"{% endif %}>
   <div id="salle-refus">{% if erreur %}{% include "salle/_refus.html" %}{% endif %}</div>
 
   {% if espace %}
@@ -58,7 +58,7 @@
           <div class="plat-actions">
             <button id="tables-{{ t.id }}-ok" type="submit">Enregistrer</button>
             <button type="button" class="secondary" hx-post="{{ base }}/tables/{{ t.id }}/supprimer"
-                    hx-confirm="Supprimer la table {{ t.nom }} ?">Supprimer</button>
+                    hx-confirm="Supprimer la table {{ t.nom }} ?{% if a_venir.get(t.id) %} Réservations à venir sur cette table : {{ a_venir[t.id] }}. Elles seront à placer.{% endif %}">Supprimer</button>
           </div>
         </form>
       </details>
@@ -101,8 +101,17 @@
             <button id="espace-reculer" type="button" class="secondary" hx-post="{{ base }}/espaces/{{ espace.id }}/ordre" hx-vals='{"sens": "1"}'>Reculer l'onglet</button>
             {% endif %}
             <button type="button" class="secondary" hx-post="{{ base }}/espaces/{{ espace.id }}/supprimer"
-                    hx-confirm="Supprimer « {{ espace.nom }} » et ses {{ espace.tables|length }} table(s) ? C'est définitif.">Supprimer l'espace</button>
+                    hx-confirm="Supprimer « {{ espace.nom }} » et ses {{ espace.tables|length }} table(s) ? C'est définitif.{% if perdues %} Réservations à venir sur ces tables : {{ perdues }}. Elles seront à placer.{% endif %}">Supprimer l'espace</button>
           </div>
+        </form>
+      </details>
+      <details>
+        <summary>Durée d'une réservation <small class="muted">{{ tenant.duree_table_min }} minutes</small></summary>
+        <form hx-post="{{ base }}/duree">
+          <input type="hidden" name="espace" value="{{ espace.id }}">
+          <label>Une réservation garde sa table pendant (minutes)
+            <input id="duree-minutes" name="minutes" type="number" min="{{ duree_min }}" max="{{ duree_max }}" step="15" required value="{{ tenant.duree_table_min }}"></label>
+          <div class="plat-actions"><button id="duree-ok" type="submit">Enregistrer</button></div>
         </form>
       </details>
       {% if espaces|length < salle.ESPACES_MAX %}

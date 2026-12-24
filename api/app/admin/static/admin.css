@@ -963,13 +963,14 @@ body.plein-ecran .main { max-width: none; padding: 1rem 1.25rem; }
 .salle-vues button { width: auto; margin: 0; padding: .4rem .9rem; font-size: .85rem; }
 .salle-vues button[aria-pressed="true"] { background-color: var(--app-accent-soft); color: var(--app-accent-teinte); border-color: var(--app-accent); }
 /* Un geste à la fois : htmx abandonne sans rien dire une demande partie d'un plan déjà remplacé. */
-#plan.htmx-request, #plan:has(.htmx-request) { pointer-events: none; cursor: progress; }
+#plan:not([data-mode]).htmx-request, #plan:not([data-mode]):has(.htmx-request) { pointer-events: none; cursor: progress; }
 #salle-refus { position: sticky; top: 1rem; z-index: 5; }
 @media (max-width: 900px) { #salle-refus { top: 4.5rem; } }
 .salle-colonnes { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; }
 .salle-dessin {
   --salle-sol: #E4C9A2; --salle-sol-dehors: #BCC5A2; --salle-mur: #F2E8DA; --salle-bois: #8A5A35;
   --salle-table: #C98F57; --salle-plante: #5E8F3A;
+  --salle-libre: #8FB573; --salle-reservee: #E8A13C; --salle-occupee: #B8483C;
   position: relative; height: clamp(18rem, 62vh, 40rem); overflow: hidden;
   background: var(--app-surface-2); border: 1px solid var(--app-border); border-radius: var(--app-radius);
 }
@@ -986,6 +987,27 @@ body.plein-ecran .main { max-width: none; padding: 1rem 1.25rem; }
 .serre .salle-etiquette { font-size: .68rem; padding: 0 .25rem; }
 .serre .salle-etiquette small { display: none; }
 .salle-etiquette.choisie { border-color: var(--app-accent); box-shadow: 0 0 0 2px var(--app-accent); }
+/* L'état : une couleur ET un mot. Sur une grande salle les étiquettes n'ont plus que le nom :
+   une lettre y remplace le mot, donné par la légende. */
+.salle-etat { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; }
+.salle-etat::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; border: 1px solid var(--app-border); }
+.salle-etat[data-etat="libre"]::before { background-color: #8FB573; }
+.salle-etat[data-etat="reservee"]::before { background-color: #E8A13C; }
+.salle-etat[data-etat="occupee"]::before { background-color: #B8483C; }
+.serre .salle-etiquette[data-etat="reservee"]::after { content: " R"; }
+.serre .salle-etiquette[data-etat="occupee"]::after { content: " O"; }
+.salle-legende { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: 0; }
+.salle-quand { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 0; }
+.salle-quand label { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .87rem; }
+.salle-quand input { width: auto; margin: 0; }
+.salle-heures { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .9rem; font-size: .87rem; }
+.salle-resa { padding: .5rem 0; }
+.salle-resa p { margin: 0 0 .4rem; }
+.salle-resa p small { display: block; }
+.salle-choix { margin: .7rem 0 0; }
+.salle-choix fieldset { margin: 0 0 .6rem; display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.salle-choix legend { font-size: .85rem; font-weight: 600; }
+.salle-choix label { display: flex; align-items: center; margin: 0; font-size: .9rem; min-height: 2.2rem; }
 .salle-outils { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; margin-top: .9rem; }
 .salle-outils form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
 .salle-outils label { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .87rem; }

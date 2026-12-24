@@ -1,0 +1,13 @@
+<form class="salle-choix" hx-post="{{ base }}/reservations/{{ resa.id }}/tables">
+  {% for e in espaces %}
+  <fieldset><legend>{{ e.nom }}</legend>
+    {% for t in e.tables %}
+    <label><input type="checkbox" name="table" value="{{ t.id }}"{% if t.tenue %} checked{% endif %}> <span>{{ t.nom }} <span class="muted">({{ t.places }} places)</span></span></label>
+    {% endfor %}
+  </fieldset>
+  {% else %}
+  <p class="muted">Aucune table n'est libre à cette heure.</p>
+  {% endfor %}
+  {% if espaces %}<p class="card-sub">Seules les tables libres à {{ resa.time }} sont proposées. Cochez-en plusieurs pour un grand groupe.</p>
+  <button type="submit">Enregistrer</button>{% endif %}
+</form>

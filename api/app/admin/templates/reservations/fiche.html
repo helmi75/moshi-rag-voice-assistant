@@ -24,6 +24,10 @@
           <span class="row-title">{{ quand }}{% if resa.time %} à {{ resa.time }}{% endif %}</span></span></div>
         <div class="card-row"><span class="row-main"><span class="row-sub">Couverts</span>
           <span class="row-title">{{ resa.party_size or "—" }}</span></span></div>
+        {% if resa.table %}
+        <div class="card-row"><span class="row-main"><span class="row-sub">Table</span>
+          <span class="row-title"><a href="/admin/tenants/{{ tenant.id }}/salle/service?jour={{ resa.date }}&amp;heure={{ resa.time }}">{{ resa.table }}</a></span></span></div>
+        {% endif %}
         {% if resa.notes %}
         <div class="card-row"><span class="row-main"><span class="row-sub">Notes</span>
           <span class="row-title fiche-texte">{{ resa.notes }}</span></span></div>

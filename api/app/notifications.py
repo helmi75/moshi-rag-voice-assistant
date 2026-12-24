@@ -33,7 +33,7 @@ from typing import Optional
 
 from loguru import logger
 
-from . import db, horloge, taches, telegram, tenants, users
+from . import db, horloge, placement, taches, telegram, tenants, users
 
 EVENEMENTS = ("reservation_creee", "reservation_modifiee", "reservation_annulee", "message_pris",
               "message_vocal", "annonce_sans_trace")
@@ -103,9 +103,27 @@ def _resa_lignes(r: dict) -> list[str]:
               f"Date : {_date_lettres(r.get('date'))} à {_heure(r.get('time'))}",
               f"Couverts : {r.get('party_size')}",
               f"Téléphone : {_telephone(r.get('customer_phone'))}"]
+    if r.get("table"):
+        lignes.append(f"Table : {r['table']}")
     if r.get("notes"):
         lignes.append(f"Demandes : {r['notes']}")
     return lignes
+
+
+def _avec_table(evenement: str, donnees: dict) -> dict:
+    """La table attribuée (ASSISTANTE-214), relue au moment d'écrire. Le plan en panne ne
+    retient pas l'e-mail."""
+    resa = donnees.get("reservation")
+    if not resa or not resa.get("tenant_id"):
+        return donnees
+    try:
+        resa = placement.annoter([dict(resa)])[0]
+        if evenement == "reservation_annulee" and resa["table"] == placement.A_PLACER:
+            resa["table"] = None
+        return {**donnees, "reservation": resa}
+    except Exception as exc:
+        logger.warning(f"e-mail sans la table ({type(exc).__name__}: {exc})")
+        return donnees
 
 
 def _commande_lignes(c: dict) -> list[str]:
@@ -266,7 +284,7 @@ async def notifier(tenant, evenement: str, donnees: dict) -> bool:
         if not adresses:
             logger.info(f"notification {evenement} : aucun destinataire pour {tenant.name}")
             return False
-        sujet, corps = sujet_et_corps(evenement, tenant, donnees)
+        sujet, corps = sujet_et_corps(evenement, tenant, await asyncio.to_thread(_avec_table, evenement, donnees))
         tentatives = await asyncio.to_thread(_envoyer_sync, adresses, sujet, corps)
         # Le nombre de tentatives reste au journal : c'est ainsi qu'on voit le serveur de
         # messagerie se dégrader avant qu'un e-mail ne soit perdu.
