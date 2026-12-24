@@ -43,8 +43,8 @@ GARDE_FOUS = [
     GardeFou(
         nom="Commande au téléphone : « Comment ? » n'est pas un accord",
         fichier="api/app/accord.py",
-        avant='if "total" in demande and "?" in propos and _fait_repeter(texte):',
-        apres='if False and "total" in demande and "?" in propos and _fait_repeter(texte):',
+        avant='if "total" in demande and _question_posee(propos) and _fait_repeter(texte):',
+        apres='if False and "total" in demande and _question_posee(propos) and _fait_repeter(texte):',
         tests=["test_commande_vocale.py"],
         k="faire_repeter",
         panne="une commande partirait en cuisine alors que le client n'a pas compris le total",

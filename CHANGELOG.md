@@ -13,7 +13,7 @@
 - **Voix figée au premier appel après un démarrage** : 3,4 à 3,8 s sur les appels 306, 310 et 311.
   Le premier travail confié au modèle chargeait des centaines de modules pendant que le son
   passait. Ils se chargent maintenant au démarrage, avant de servir le premier appel.
-- Commande à emporter : à « Comment ? », « Pardon ? », « Allô ? » après le récapitulatif, Marie le
+- Commande à emporter : à « Comment ? », « Vous pouvez répéter ? », « Allô ? » après le récapitulatif, Marie le
   redit en entier. Le serveur n'enregistre rien tant qu'il n'a pas été redit et suivi d'une réponse.
 
 ### Modifié

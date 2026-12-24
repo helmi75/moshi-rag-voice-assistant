@@ -244,7 +244,9 @@ class TestAccord:
         assert _creer(pizzeria, echanges=suite, items=DEUX + [{"dish": "Tiramisu", "quantity": 1}])["status"] == "confirmed"
 
     @pytest.mark.parametrize("mot", ["Comment", "Comment ?", "Pardon, j'ai pas compris", "Allô ?", "Euh… quoi ?",
-                                     "Vous pouvez répéter s'il vous plaît ?", "Sorry, what?"])
+                                     "Vous pouvez répéter s'il vous plaît ?", "Sorry, what?",
+                                     "Est-ce que vous pouvez répéter ?", "Vous pouvez redire ?", "Comment ça ?",
+                                     "Je comprends pas", "J'ai pas compris le prix", "Can you repeat the total?"])
     def test_faire_repeter_n_est_pas_repondre(self, pizzeria, mot):
         """Appel 311 : « Comment », puis « tout est bon ? » sans total ni heure, puis « ouais »."""
         suite = _dit(self.RECAP, ("C", mot))
@@ -254,6 +256,23 @@ class TestAccord:
         assert "error" in _creer(pizzeria, echanges=resume)
         assert commandes.a_l_ecran(pizzeria.id) == []
         assert _creer(pizzeria, echanges=resume + _dit(self.RECAP, ("C", "Oui")))["status"] == "confirmed"
+
+    def test_apres_un_comment_le_total_seul_ne_suffit_plus(self, pizzeria):
+        """Le refus du serveur assouplit la suite ; pas quand le client a dit ne pas comprendre."""
+        suite = _dit(self.RECAP, ("C", "Comment ?"))
+        suite += _dit(("O", json.dumps(_creer(pizzeria, echanges=suite))),
+                      ("A", "Vingt-trois euros, tout est bon ?"), ("C", "Ouais"))
+        assert "error" in _creer(pizzeria, echanges=suite)
+        assert _creer(pizzeria, echanges=suite + _dit(self.RECAP, ("C", "Oui")))["status"] == "confirmed"
+
+    def test_allo_puis_oui_dans_la_foulee_est_une_reponse(self, pizzeria):
+        """GPT-Live coupe la parole du client en deux tours au-delà de 0,8 s."""
+        assert _creer(pizzeria, echanges=_dit(self.RECAP, ("C", "Allô"), ("C", "Oui, c'est ça")))["status"] == "confirmed"
+
+    def test_une_question_avant_le_recapitulatif_ne_le_clot_pas(self, pizzeria):
+        debut, fin = self.RECAP[1].split("au nom de")
+        suite = _dit(("A", "Vous m'entendez ? " + debut), ("C", "Allô"), ("A", "au nom de" + fin), ("C", "Oui"))
+        assert _creer(pizzeria, echanges=suite)["status"] == "confirmed"
 
     @pytest.mark.parametrize("mot", ["Pardon, oui", "Oui, bien entendu", "J'ai compris, c'est bon", "Hein oui"])
     def test_une_vraie_reponse_reste_une_reponse(self, pizzeria, mot):
