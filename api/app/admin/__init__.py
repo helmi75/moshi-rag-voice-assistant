@@ -61,6 +61,9 @@ def _include_protected_routes() -> None:
     from . import routes_commandes
 
     admin_router.include_router(routes_commandes.router)
+    from . import routes_salle
+
+    admin_router.include_router(routes_salle.router)
 
 
 _include_protected_routes()

@@ -1,0 +1,6 @@
+<div class="salle-champs">
+  <label>Nom <input id="{{ prefixe }}-nom" name="nom" required maxlength="{{ salle.NOM_MAX }}" value="{{ v.nom if v else ('Rez-de-chaussée' if premier else '') }}" placeholder="1er étage"></label>
+  <label>Type <select id="{{ prefixe }}-genre" name="genre">{% for g, mot in salle.GENRES.items() %}<option value="{{ g }}"{% if v and v.genre == g %} selected{% endif %}>{{ mot }}</option>{% endfor %}</select></label>
+  <label>Largeur (m) <input id="{{ prefixe }}-largeur" name="largeur" required inputmode="decimal" value="{{ (v.largeur if v else salle.LARGEUR_DEFAUT)|metres }}"></label>
+  <label>Profondeur (m) <input id="{{ prefixe }}-profondeur" name="profondeur" required inputmode="decimal" value="{{ (v.profondeur if v else salle.PROFONDEUR_DEFAUT)|metres }}"></label>
+</div>

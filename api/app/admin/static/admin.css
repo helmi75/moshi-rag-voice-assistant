@@ -954,3 +954,46 @@ tr.annulee strong { text-decoration: line-through; }
 body.plein-ecran .sidebar { display: none; }
 body.plein-ecran .main { max-width: none; padding: 1rem 1.25rem; }
 @media (max-width: 760px) { .tableau-colonnes { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Plan de salle (ASSISTANTE-213) --------------------------------------- */
+.salle-barre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin-bottom: .9rem; }
+.salle-barre .segmented { flex-wrap: wrap; }
+.salle-vues { display: flex; gap: .4rem; }
+.salle-vues[hidden] { display: none; }
+.salle-vues button { width: auto; margin: 0; padding: .4rem .9rem; font-size: .85rem; }
+.salle-vues button[aria-pressed="true"] { background-color: var(--app-accent-soft); color: var(--app-accent-teinte); border-color: var(--app-accent); }
+/* Un geste à la fois : htmx abandonne sans rien dire une demande partie d'un plan déjà remplacé. */
+#plan.htmx-request, #plan:has(.htmx-request) { pointer-events: none; cursor: progress; }
+#salle-refus { position: sticky; top: 1rem; z-index: 5; }
+@media (max-width: 900px) { #salle-refus { top: 4.5rem; } }
+.salle-colonnes { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(17rem, 1fr); gap: 1rem; align-items: start; }
+.salle-dessin {
+  --salle-sol: #E4C9A2; --salle-sol-dehors: #BCC5A2; --salle-mur: #F2E8DA; --salle-bois: #8A5A35;
+  --salle-table: #C98F57; --salle-plante: #5E8F3A;
+  position: relative; height: clamp(18rem, 62vh, 40rem); overflow: hidden;
+  background: var(--app-surface-2); border: 1px solid var(--app-border); border-radius: var(--app-radius);
+}
+.salle-dessin:not(:has(canvas)) { height: auto; }
+.salle-dessin > p { padding: 1.2rem; margin: 0; }
+/* `pan-y` : au doigt, la page défile encore depuis le sol ; une table touchée, elle, se glisse (salle.js). */
+.salle-dessin canvas { display: block; touch-action: pan-y; }
+.salle-etiquette {
+  position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; text-align: center;
+  background: var(--app-surface); color: var(--app-text); border: 1px solid var(--app-border);
+  border-radius: 7px; padding: .1rem .4rem; font-size: .75rem; line-height: 1.25; font-weight: 640;
+}
+.salle-etiquette small { display: block; font-weight: 500; color: var(--app-muted); font-size: .7rem; }
+.serre .salle-etiquette { font-size: .68rem; padding: 0 .25rem; }
+.serre .salle-etiquette small { display: none; }
+.salle-etiquette.choisie { border-color: var(--app-accent); box-shadow: 0 0 0 2px var(--app-accent); }
+.salle-outils { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; margin-top: .9rem; }
+.salle-outils form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.salle-outils label { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .87rem; }
+.salle-outils input { width: 5rem; margin: 0; }
+.salle-outils button { width: auto; margin: 0; padding: .5rem .9rem; font-size: .87rem; }
+.salle-liste h3 { font-size: .95rem; margin: 1.1rem 0 .5rem; }
+.salle-liste details { margin: 0; padding: .55rem 0; border-bottom: 1px solid var(--app-hairline); }
+.salle-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); column-gap: .8rem; align-items: end; }
+.salle-champs label { font-size: .85rem; }
+@media (max-width: 1100px) { .salle-colonnes { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .salle-dessin { height: 20rem; } }

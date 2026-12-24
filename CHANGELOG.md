@@ -7,6 +7,19 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Plan de salle : dessiner ses étages et ses tables (24/12/2026, ASSISTANTE-213)
+
+### Ajouté
+- Entrée **« Plan de salle »** dans la barre de gauche : étages, salles et terrasses en onglets,
+  tables rondes ou rectangulaires dont les chaises suivent le nombre de places, murs, bar et plantes.
+- Vue en relief, ou à plat. Une table se glisse à la souris ou au doigt, et sa position est
+  enregistrée aussitôt. Sans 3D, la liste des tables permet les mêmes réglages.
+- La 3D est calculée par l'appareil du restaurant (three.js 0.188.0, servi d'ici, chargé sur cette
+  page seulement). Le serveur ne tient que des positions.
+- Le plan est dans l'export des données, et part avec l'établissement.
+
+Les réservations n'apparaissent pas encore sur les tables : c'est ASSISTANTE-214.
+
 ## Non publiée — Le premier appel ne se fige plus, le récapitulatif se redit (23/12/2026, ASSISTANTE-211)
 
 ### Corrigé
