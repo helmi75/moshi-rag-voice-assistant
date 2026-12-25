@@ -23,11 +23,12 @@ _TRACE_COMMANDE = "[plats], [total], [nom], [heure]"
 
 _FORMULES = re.compile(
     r"récapitul|c'est (?:bien )?(?:ça|cela|correct|exact)|\bconfirm|\btoujours\b"
-    r"|\brecap|is that (?:right|correct|ok)|does that (?:sound|work)", re.IGNORECASE)
+    r"|es (?:todo )?correcto|está correcto|\bresumo\b|è (?:tutto )?(?:corretto|giusto)"
+    r"|\briepilog|\brecap|is that (?:right|correct|ok)|does that (?:sound|work)", re.IGNORECASE)
 # Un mot glissé pendant que l'assistante parle ne coupe pas son récapitulatif en deux :
 # GPT-Live écoute pendant qu'elle parle et découpe les tours en conséquence.
 _ACQUIESCE = {"oui", "ouais", "ok", "okay", "d'accord", "hein", "euh", "hum", "mmh", "mhm",
-              "voilà", "yes", "yeah", "allô"}
+              "voilà", "yes", "yeah", "allô", "sí", "vale", "claro", "sì", "certo", "va", "bene"}
 
 
 # « Comment ? », « Allô ? » : il n'a pas entendu la question, il n'y a pas répondu.
@@ -37,9 +38,14 @@ _FAIT_REPETER = re.compile(
     r"(?:me )?(?:le |la )?(?:répéter|redire)"
     r"|(?:je n'ai|j'ai) (?:pas|rien) (?:bien |tout )?(?:compris|entendu)|je (?:ne |n')?(?:comprends|entends) (?:pas|rien)"
     r"|sorry|what|(?:can|could) you (?:repeat|say)(?: that)?(?: again)?"
+    r"|¿?(?:cómo|qué)(?: dice)?|perd[oó]n|disculpe|no (?:le )?he (?:entendido|o[ií]do)|no (?:le )?(?:entiendo|oigo)"
+    r"|(?:me lo )?(?:puede|podría) repetir(?:lo|melo)?"
+    r"|come(?: ha detto)?|scusi|mi scusi|cosa|non ho (?:capito|sentito)|non (?:capisco|sento)"
+    r"|(?:me lo )?(?:può|potrebbe) ripetere|può ripeterlo"
     r"|i (?:didn't|don't) (?:catch|hear|understand|get)(?: that)?", re.IGNORECASE)
 _REMPLISSAGE = {"euh", "ah", "oh", "s'il", "vous", "te", "plaît", "please",
-                "le", "la", "les", "l'heure", "prix", "total", "montant", "fin", "the", "price", "time"}
+                "le", "la", "les", "l'heure", "prix", "total", "montant", "fin", "the", "price", "time",
+                "por", "favor", "per", "favore", "el", "precio", "il", "prezzo", "totale"}
 
 
 def _signature(demande: dict) -> str:

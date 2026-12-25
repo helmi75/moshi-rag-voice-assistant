@@ -7,6 +7,16 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Marie parle aussi espagnol et italien (25/12/2026, ASSISTANTE-215)
+
+### Ajouté
+- Un client qui parle espagnol ou italien est servi dans sa langue, comme en anglais, du premier mot
+  à l'au revoir. L'accueil reste en français. La voix de secours reste en français et en anglais.
+- Le serveur reconnaît les heures, les nombres, les jours et les montants dits dans ces deux langues
+  (`langues.py`). Avant, « una mesa para cuatro personas a las ocho » était refusé.
+
+Les e-mails au restaurant et le SMS de confirmation restent en français.
+
 ## Non publiée — Plan de salle : les réservations sur les tables (24/12/2026, ASSISTANTE-214)
 
 ### Ajouté

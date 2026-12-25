@@ -38,7 +38,7 @@ def _creer(tenant, args, numero):
     return asyncio.run(llm.run_tool(tenant, "create_reservation", args, numero))
 
 
-ARGS = {"customer_name": "Dupont", "date": "2026-12-24", "time": "20:00", "party_size": 2}
+ARGS = {"customer_name": "Dupont", "date": "2030-12-24", "time": "20:00", "party_size": 2}
 
 
 def test_le_numero_du_reseau_est_rattache(resto):
@@ -62,7 +62,7 @@ def test_les_outils_de_consultation_ne_sont_pas_affectes(resto):
     """`check_availability` ne crée rien : le numéro ne doit pas s'y glisser."""
     resultat = json.loads(asyncio.run(llm.run_tool(
         resto, "check_availability",
-        {"date": "2026-12-24", "time": "20:00", "party_size": 2}, "+33612345678")))
+        {"date": "2030-12-24", "time": "20:00", "party_size": 2}, "+33612345678")))
     assert "available" in resultat
     assert reservations.list_reservations(resto.id) == []
 

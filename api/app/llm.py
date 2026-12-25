@@ -20,7 +20,7 @@ from openai import AsyncOpenAI
 
 from loguru import logger
 
-from . import (a_emporter, accord, connecteurs, db, disponibilite, essai, horloge, messages, notifications,
+from . import (a_emporter, accord, connecteurs, db, disponibilite, essai, horloge, langues, messages, notifications,
                quotas, reservations, sms, tenants as fiches)
 from .tenants import Tenant
 
@@ -600,7 +600,7 @@ def _mots(texte: str) -> str:
 
 
 def _nombres_dits(texte: str) -> set[int]:
-    mots = _mots(texte)
+    mots = _mots(langues.lisible(texte))
     dits = {int(n) for n in re.findall(r"(?<![\d:])(\d{1,2})(?=h|:|\D|$)", mots)}
     # « 20h30 », « 20:00 » : l'heure est le nombre avant le séparateur.
     dits |= {int(h) for h in re.findall(r"(\d{1,2})\s*(?:h|:)\s*\d{0,2}", mots)}
@@ -618,6 +618,7 @@ def _non_dit(tool_input: dict, conversation: Optional[str]) -> Optional[str]:
     les a entendus. Sans conversation (SMS), on ne vérifie rien."""
     if not conversation:
         return None
+    conversation = langues.lisible(conversation)
     dits = _nombres_dits(conversation)
     manque = []
     try:
@@ -665,11 +666,17 @@ def _inchangee(existante: dict, champs: dict) -> bool:
     return all(norme(cle, valeur) == norme(cle, existante.get(cle)) for cle, valeur in champs.items())
 
 
-# Les jours que le modèle peut recopier, en français comme en anglais (l'assistante sert
-# aussi des clients anglophones).
+# Les jours que le modèle peut recopier, dans les langues de l'assistante ; l'espagnol et
+# l'italien aussi sans accent, comme une transcription les rend.
 _JOURS_DITS = {nom: rang for rang, nom in enumerate(horloge.JOURS)} | {
     nom: rang for rang, nom in enumerate(
-        ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))}
+        ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))} | {
+    nom: rang for semaine in (
+        ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"),
+        ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"),
+        ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"),
+        ("lunedi", "martedi", "mercoledi", "giovedi", "venerdi", "sabato", "domenica"))
+    for rang, nom in enumerate(semaine)}
 
 
 def _date_du_jour_dit(date_iso, jour_dit) -> Optional[str]:

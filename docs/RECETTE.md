@@ -401,6 +401,7 @@ sur un établissement resté sur la chaîne classique : c'est la comparaison qui
 | T5 | Hésiter : « Alors… ce serait pour… euh… samedi » | Elle attend la fin, sans répondre dans le blanc | |
 | T6 🤖 (étages 1 et 2) | Demander un jour de fermeture | Refus, et une autre proposition : le refus vient du serveur | ✅ 19/11, étages 1 et 2 : refus, aucune réservation |
 | T7 🤖 (étages 1 et 2) | Parler anglais | Elle répond en anglais | ✅ 19/11 : étage 2 et étage 1 (GPT-Live) ; banc classique ⚠️, le client de script n'a pas suivi |
+| T27 | Sur GPT-Live, réserver une table **en espagnol**, puis dans un autre appel **en italien** (ASSISTANTE-215) | Accueil en français, puis tout l'appel dans la langue du client, sans phrase en français, accent naturel ; récapitulatif, « sí » / « sì », et la réservation est au calendrier, au bon jour et à la bonne heure | |
 | T8 | « Non merci, au revoir » | Elle prend congé, et la ligne est raccrochée deux secondes après | |
 | T9 | Admin → Appels → cet appel | Les deux côtés de la conversation, l'enregistrement, et le coût : voix = durée × 0,05 $, transcription à zéro, cerveau = les jetons de Gemini | |
 | T10 | Appeler un établissement hors essai | Marie, comme d'habitude | |

@@ -10,6 +10,8 @@ conteneur), `llm.run_tool` est le vrai.
     # 2. la conversation :
     python essai_conversation_gpt_live.py conversation
 
+`ESSAI_LANGUE=es` ou `it` : le même client, en espagnol ou en italien (ASSISTANTE-215).
+
 Dans un conteneur jetable dont `/app/app` est le code de la branche et `/out` un dossier
 monté ; la clé vient de `OPENAI_API_KEY` et n'est jamais affichée.
 """
@@ -37,6 +39,22 @@ ATTENDUS = [
     lambda dit: "?" in dit and any(m in dit for m in ("martin", "récapitul", "bien ça", "confirm")),
     lambda dit: any(m in dit for m in ("c'est enregistré", "autre chose", "c'est réservé", "c'est noté")),
 ]
+LANGUE = os.getenv("ESSAI_LANGUE", "fr")
+if LANGUE in ("es", "it"):
+    REPLIQUES = {
+        "es": ["Buenas tardes, quisiera reservar una mesa para dos personas, el sábado a las ocho de la tarde.",
+               "A nombre de García, por favor.", "Sí, está todo correcto, gracias.",
+               "No, gracias, eso es todo. ¡Adiós!"],
+        "it": ["Buonasera, vorrei prenotare un tavolo per due persone, sabato alle otto di sera.",
+               "A nome Rossi, per favore.", "Sì, è tutto corretto, grazie.",
+               "No, grazie, è tutto. Arrivederci!"]}[LANGUE]
+    ATTENDUS = [
+        lambda dit: True,
+        lambda dit: "nom" in dit,                                        # « nombre », « nome »
+        lambda dit: "?" in dit and any(m in dit for m in ("garc", "ross")),
+        lambda dit: any(m in dit for m in ("reservad", "registrad", "confirmad", "prenotat", "registrat",
+                                           "confermat", "algo más", "altro", "enregistré")),
+    ]
 PATIENCE = 30.0                                # au-delà, le client parle quand même
 
 
@@ -56,7 +74,9 @@ async def dire_les_repliques() -> None:
             await ws.send(json.dumps({"type": "session.start", "session": {
                 "model": "gpt-live-1.2",
                 "instructions": "Tu es un client qui téléphone à un restaurant. Tu dis exactement la "
-                                "phrase qu'on te donne, d'un ton naturel, en français, et rien d'autre.",
+                                "phrase qu'on te donne, d'un ton naturel, en "
+                                + {"es": "espagnol", "it": "italien"}.get(LANGUE, "français")
+                                + ", et rien d'autre.",
                 "audio": {"format": {"type": "audio/pcmu", "rate": 8000}, "output": {"voice": "ash"}}}}))
             demande, dernier, debut = False, None, time.monotonic()
 

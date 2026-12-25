@@ -305,6 +305,20 @@ puis la confirmation après son retour. Entre les deux, ne reprends que l'inform
 le client vient de donner (« Très bien, Robert. »), jamais l'ensemble.
 """
 
+# Sur GPT-Live seulement (ASSISTANTE-215) : la chaîne de secours n'entend et ne dit que le
+# français et l'anglais, donc rien de ceci n'est dans le prompt commun (`llm.py`).
+_LANGUES_VOIX = """Ici tu parles aussi ESPAGNOL et ITALIEN, selon la même règle que l'anglais : réponds dans la
+langue du client dès sa première phrase, avec l'accent d'une personne dont c'est la langue
+maternelle, et garde-la jusqu'à la fin de l'appel, au revoir compris. Ce que la délégation te
+rend est en français : dis-le dans SA langue, jamais en français. Ces langues disent l'heure
+sur douze heures : si « las ocho » ou « le otto » peut être le matin ou le soir, les horaires
+du restaurant tranchent.
+"""
+_LANGUES_ARRIERE = """Le client peut parler français, anglais, espagnol ou italien : fais le même travail dans les
+quatre langues, et ne prends jamais un message parce qu'il est étranger. Tu réponds toujours en
+français, l'assistante traduit.
+"""
+
 _CONSIGNES_ARRIERE = """
 
 # Ton rôle ici
@@ -364,7 +378,7 @@ def configuration(tenant: Tenant, prompt_systeme: str, numero_connu: bool = True
     téléphone, et le modèle d'arrière-plan avec nos outils."""
     return {
         "model": MODELE,
-        "instructions": (prompt_systeme + _CONSIGNES_VOIX
+        "instructions": (prompt_systeme + _CONSIGNES_VOIX + _LANGUES_VOIX
                          + (_COMMANDES_VOIX if _prend_des_commandes(tenant) else "")),
         "audio": {"format": {"type": "audio/pcmu", "rate": 8000},
                   "output": {"voice": voix()}},
@@ -374,7 +388,7 @@ def configuration(tenant: Tenant, prompt_systeme: str, numero_connu: bool = True
 
 def consignes_du_cerveau(prompt_systeme: str, numero_connu: bool = True,
                          tenant: Optional[Tenant] = None) -> str:
-    return (prompt_systeme + _CONSIGNES_ARRIERE + (_NUMERO_CONNU if numero_connu else "")
+    return (prompt_systeme + _CONSIGNES_ARRIERE + _LANGUES_ARRIERE + (_NUMERO_CONNU if numero_connu else "")
             + (_COMMANDES_ARRIERE if _prend_des_commandes(tenant) else ""))
 
 

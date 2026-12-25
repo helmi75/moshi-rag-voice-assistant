@@ -276,6 +276,9 @@ _FORMULES_DE_CONGE = (
     # Appel en anglais (voice/langue.py) : même règle, autres mots.
     "goodbye", "have a nice day", "have a good day", "have a great day",
     "have a nice evening", "have a good evening", "have a lovely",
+    # En espagnol et en italien (GPT-Live seulement, ASSISTANTE-215).
+    "adiós", "hasta luego", "hasta pronto", "que tenga un buen día", "que tenga una buena",
+    "arrivederci", "arrivederla", "buona giornata", "buona serata", "a presto",
 )
 
 
