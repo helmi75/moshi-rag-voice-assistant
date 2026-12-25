@@ -1132,8 +1132,8 @@ GARDE_FOUS = [
     GardeFou(
         nom="Langues : le français et l'anglais ne sont jamais lus comme de l'espagnol ou de l'italien",
         fichier="api/app/langues.py",
-        avant="    if trouvee is None:\n        return texte",
-        apres="    if trouvee is None:\n        trouvee = 'es'  # mutation",
+        avant="        if courante in _NOMBRES:",
+        apres="        if (courante := courante if courante in _NOMBRES else 'es'):  # mutation",
         tests=["test_espagnol_italien.py"],
         k="ressort_intact",
         panne="« une tre formaggi », « Dos Santos » deviennent des nombres dits : une table ou une heure jamais demandée passe le contrôle",

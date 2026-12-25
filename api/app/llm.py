@@ -600,7 +600,11 @@ def _mots(texte: str) -> str:
 
 
 def _nombres_dits(texte: str) -> set[int]:
-    mots = _mots(langues.lisible(texte))
+    return _nombres_lus(langues.lisible(texte))
+
+
+def _nombres_lus(lisible: str) -> set[int]:
+    mots = _mots(lisible)
     dits = {int(n) for n in re.findall(r"(?<![\d:])(\d{1,2})(?=h|:|\D|$)", mots)}
     # « 20h30 », « 20:00 » : l'heure est le nombre avant le séparateur.
     dits |= {int(h) for h in re.findall(r"(\d{1,2})\s*(?:h|:)\s*\d{0,2}", mots)}
@@ -619,7 +623,7 @@ def _non_dit(tool_input: dict, conversation: Optional[str]) -> Optional[str]:
     if not conversation:
         return None
     conversation = langues.lisible(conversation)
-    dits = _nombres_dits(conversation)
+    dits = _nombres_lus(conversation)
     manque = []
     try:
         couverts = int(tool_input.get("party_size"))

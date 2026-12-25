@@ -48,12 +48,14 @@ def _en_anglais(n: int) -> str:
     return f"{_UNITS[n // 100]} hundred" + (f" {_en_anglais(n % 100)}" if n % 100 else "")
 
 
+def sans_accent(texte: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texte) if not unicodedata.combining(c))
+
+
 def _mots(texte: str) -> list[str]:
     """Mots sans accent, nombres, et la ponctuation qui sépare. Le trait d'union et
     l'apostrophe s'effacent : « dix-neuf » = « dix neuf »."""
-    sans_accent = "".join(c for c in unicodedata.normalize("NFD", str(texte or "").casefold())
-                          if not unicodedata.combining(c))
-    return re.findall(r"[0-9]+|[a-z]+|[€:,.;?!]", sans_accent)
+    return re.findall(r"[0-9]+|[a-z]+|[€:,.;?!]", sans_accent(str(texte or "").casefold()))
 
 
 _NOMBRES: dict[tuple, int] = {}

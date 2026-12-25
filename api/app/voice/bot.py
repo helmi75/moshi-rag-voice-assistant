@@ -276,10 +276,14 @@ _FORMULES_DE_CONGE = (
     # Appel en anglais (voice/langue.py) : même règle, autres mots.
     "goodbye", "have a nice day", "have a good day", "have a great day",
     "have a nice evening", "have a good evening", "have a lovely",
-    # En espagnol et en italien (GPT-Live seulement, ASSISTANTE-215).
-    "adiós", "hasta luego", "hasta pronto", "que tenga un buen día", "que tenga una buena",
-    "arrivederci", "arrivederla", "buona giornata", "buona serata", "a presto",
 )
+# En espagnol et en italien (GPT-Live seulement, ASSISTANTE-215), au mot près : « votre pizza
+# presto » contient « a presto ». « Buenas noches » salue aussi en décrochant : seulement à la
+# fin, après autre chose.
+_CONGES_ETRANGERS = re.compile(
+    r"\badi[oó]s\b|\bhasta (?:luego|pronto|el|la)\b|\bque tenga (?:un buen|una buena|buen)\b"
+    r"|\w.*\bbuenas noches\W*$|\barriveder(?:ci|la)\b|\bbuona (?:giornata|serata)\b|\ba presto\b",
+    re.IGNORECASE | re.DOTALL)
 
 
 def has_taken_leave(transcript: list[dict] | None) -> bool:
@@ -297,7 +301,8 @@ def has_taken_leave(transcript: list[dict] | None) -> bool:
         if message.get("role") != "assistant":
             continue
         texte = (message.get("content") or "").lower()
-        return any(formule in texte for formule in _FORMULES_DE_CONGE)
+        return any(formule in texte for formule in _FORMULES_DE_CONGE) or bool(
+            _CONGES_ETRANGERS.search(texte))
     return False
 
 

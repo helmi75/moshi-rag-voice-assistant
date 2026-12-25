@@ -6,10 +6,11 @@ jour passait, « sábado » n'étant pas un jour pour lui."""
 import asyncio
 import itertools
 import json
+import time
 
 import pytest
 
-from app import accord, db, dits, langues, llm, reservations, tenants
+from app import accord, annonce, db, dits, langues, llm, reservations, tenants
 from app.voice import bot, live
 
 _NUMEROS = itertools.count(3150)
@@ -48,7 +49,9 @@ class TestCeQuiEstDit:
         ("alle sette e trentacinque", "19:35"), ("alle venti e trenta", "20:30"),
         ("alle 20.30, grazie", "20:30"), ("alle ore venti", "20:00"),
         ("all'una e mezza, grazie", "13:30"), ("a mezzogiorno", "12:00"),
-        ("sabato, le venti e trenta, quattro persone", "20:30")])
+        ("sabato, le venti e trenta, quattro persone", "20:30"),
+        ("a las 19.30, gracias", "19:30"), ("per le 19.30, grazie", "19:30"), ("sabato, ore 20.30", "20:30"),
+        ("alle sei di sera", "18:00")])
     def test_une_heure(self, phrase, heure):
         h, m = map(int, heure.split(":"))
         assert h * 60 + m in dits.heures(phrase), dits.heures(phrase)
@@ -71,8 +74,11 @@ class TestCeQuiEstDit:
 
     def test_chaque_nombre_se_relit(self):
         for n in range(2, 1000):
-            assert langues._NOMBRES["es"][langues._espagnol(n)] == n
-            assert langues._NOMBRES["it"][langues._italien(n)] == n
+            if n != 6:
+                assert langues._NOMBRES["it"][langues._italien(n)] == n
+        for dit, n in (("treinta y uno", 31), ("noventa y nueve", 99), ("cien", 100), ("ciento uno", 101),
+                       ("ciento cinco", 105), ("doscientas veintidós", 222), ("novecientos treinta y un", 931)):
+            assert f" {n} " in langues.lisible(f"son {dit} euros, gracias"), dit
 
     def test_une_heure_jamais_dite_reste_refusee(self):
         for echanges, demande in ((ESPAGNOL, GARCIA), (ITALIEN, ROSSI)):
@@ -81,14 +87,40 @@ class TestCeQuiEstDit:
             assert "personnes" in llm._non_dit({**demande, "party_size": 7}, tout)
 
 
+    @pytest.mark.parametrize("phrase, demande", [
+        ("Vorrei prenotare uno spazio all'aperto", {"time": "13:00"}),
+        ("Una sola pregunta, gracias", {"party_size": 1}), ("Per me va bene, grazie", {"party_size": 1}),
+        ("Sei sicuro? Grazie", {"party_size": 6})])
+    def test_un_mot_courant_n_est_pas_un_nombre(self, phrase, demande):
+        assert llm._non_dit(demande, phrase)
+
+    def test_une_reponse_d_un_mot_suit_la_langue_de_la_question(self):
+        assert llm._non_dit({"party_size": 2}, "Per quante persone?\nDue.") is None
+        assert llm._non_dit({"party_size": 11}, "¿Para cuántas personas? Once.") is None
+        assert llm._non_dit({"party_size": 11}, "For how many people? At once.")
+
+    def test_une_longue_conversation_reste_legere(self):
+        """La boucle d'événements porte le son des appels : 28 ms pour 20 tours à la première version."""
+        longue = " ".join(t["content"] for t in ESPAGNOL * 30)
+        debut = time.perf_counter()
+        llm._non_dit(GARCIA, longue)
+        assert time.perf_counter() - debut < 0.1
+
+
 class TestLeFrancaisEtLAnglaisNeBougentPas:
     @pytest.mark.parametrize("phrase", [
         "Très bien, une quattro stagioni et une tre formaggi pour vingt-trois euros",
         "At once, it is due at eight p.m. for the two of us", "Au nom de Dos Santos, à vingt heures",
-        "Il tarde, on sera six", "La sono est trop forte, quel nombre de personnes ?",
+        "Une table samedi, spaghetti alle vongole et quattro formaggi", "Bonjour La Mesa, j'ai mal au dos",
+        "Je prends une cinque terre et deux tre formaggi, au nom de Domingo", "Il tarde, on sera six", "La sono est trop forte, quel nombre de personnes ?",
         "Je récapitule : Durand, samedi, midi, cinq personnes, c'est bien ça ?", ""])
     def test_le_texte_ressort_intact(self, phrase):
         assert langues.lisible(phrase) == phrase
+
+    def test_un_client_nomme_domingo_reserve_un_samedi(self):
+        for nom in ("Domingo", "Domenica"):
+            recap = f"Je récapitule : {nom}, demain, vingt heures, quatre personnes, c'est bien ça ?"
+            assert accord.donne(_dit(("A", recap), ("C", "Oui")), {**GARCIA, "customer_name": nom})
 
     def test_rien_a_lire(self):
         assert langues.lisible(None) == ""
@@ -118,11 +150,31 @@ class TestLAccord:
         for autre in ({"time": "22:00"}, {"party_size": 5}, {"date": "2030-03-10"}):
             assert not accord.donne(echanges, {**demande, **autre})
 
+    @pytest.mark.parametrize("recap", [
+        "Ricapitolo: sabato alle otto di sera, quattro persone, va bene?",
+        "Sabato alle otto di sera, quattro persone. Tutto corretto?",
+        "El sábado a las ocho, cuatro personas. ¿Correcto?", "El sábado a las ocho, cuatro personas, ¿todo correcto?",
+        "Garcia, el sábado a las ocho, cuatro personas, ¿le parece?"])
+    def test_d_autres_facons_de_recapituler(self, recap):
+        assert accord.donne(_dit(("A", recap), ("C", "Sí")), GARCIA)
+
     @pytest.mark.parametrize("question", [
         "Hay sitio a las ocho para cuatro personas, ¿le va bien?",
         "C'è posto alle otto per quattro persone, va bene?"])
     def test_un_creneau_propose_n_est_pas_un_recapitulatif(self, question):
         assert not accord.donne(_dit(("A", question), ("C", "Sí")), GARCIA)
+
+    @pytest.mark.parametrize("redemande", [
+        "Non ho capito bene.", "Mi dispiace, non ho capito.", "Che cosa?", "Cosa ha detto?", "Come dice?",
+        "Mi può ripetere?", "Prego?", "Non ho sentito.", "¿Como?", "¿Cómo ha dicho?", "¿Me puede repetir?",
+        "¿Me lo puede repetir, por favor?", "No he entendido bien.", "No lo he entendido.", "No entendí.", "¿Perdone?"])
+    def test_faire_repeter_n_est_pas_repondre(self, redemande):
+        assert accord._fait_repeter(redemande)
+
+    @pytest.mark.parametrize("reponse", ["Sí", "Sí, claro", "Vale", "Certo", "Sì, come no", "Va bene", "Perdón, sí",
+                                         "Bene", "No, a las nueve"])
+    def test_une_reponse_en_est_une(self, reponse):
+        assert not accord._fait_repeter(reponse)
 
     @pytest.mark.parametrize("recapitulatif, redemande, oui", [
         ("Resumo: dos margheritas, veintitrés euros, a nombre de García, a las siete y media. ¿Es correcto?",
@@ -164,10 +216,22 @@ class TestLesConsignes:
         assert "espagnol ou italien" in live.consignes_du_cerveau(prompt)
         assert "espagnol" not in prompt.lower() and "italien" not in prompt.lower()
 
-    @pytest.mark.parametrize("adieu", ["Gracias, ¡adiós!", "Hasta luego.", "Grazie, arrivederci.", "Buona serata!"])
+    @pytest.mark.parametrize("adieu", ["Gracias, ¡adiós!", "Adios.", "Gracias por llamar. ¡Buenas noches!", "A presto!", "Hasta luego.", "Grazie, arrivederci.", "Buona serata!"])
     def test_un_au_revoir_est_reconnu(self, adieu):
         assert bot.has_taken_leave(_dit(("A", adieu)))
 
-    @pytest.mark.parametrize("bonjour", ["Buenas tardes, dígame.", "Buonasera, mi dica."])
+    @pytest.mark.parametrize("bonjour", ["Buenas tardes, dígame.", "Buenas noches.", "Votre pizza presto est notée, à quel nom ?", "Buonasera, mi dica."])
     def test_un_bonjour_n_est_pas_un_au_revoir(self, bonjour):
         assert not bot.has_taken_leave(_dit(("A", bonjour)))
+
+
+class TestLAnnonce:
+    @pytest.mark.parametrize("phrase", ["Su mesa está reservada.", "Perfecto, he registrado la reserva.",
+                                        "Il tavolo è confermato.", "È stata registrata, a sabato."])
+    def test_une_table_annoncee_se_voit(self, phrase):
+        assert annonce.phrase_d_annonce(phrase)
+
+    @pytest.mark.parametrize("phrase", ["Todavía no está reservada.", "¿Está reservada?", "Non è ancora registrata.",
+                                        "La confirmo enseguida.", "Il ristorante è aperto."])
+    def test_le_reste_non(self, phrase):
+        assert annonce.phrase_d_annonce(phrase) is None

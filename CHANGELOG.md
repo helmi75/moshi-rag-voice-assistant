@@ -14,6 +14,8 @@
   à l'au revoir. L'accueil reste en français. La voix de secours reste en français et en anglais.
 - Le serveur reconnaît les heures, les nombres, les jours et les montants dits dans ces deux langues
   (`langues.py`). Avant, « una mesa para cuatro personas a las ocho » était refusé.
+- Une réservation annoncée au client sans être enregistrée est repérée aussi en espagnol et en
+  italien (`annonce.py`) ; pas encore en anglais.
 
 Les e-mails au restaurant et le SMS de confirmation restent en français.
 

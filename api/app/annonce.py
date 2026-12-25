@@ -26,8 +26,8 @@ _ECRIVENT = ("create_reservation", "modify_reservation", "cancel_reservation", "
 _RETROUVE = "find_reservation"
 
 # « C'est confirmé » seul n'y est pas : elle le dit aussi d'un horaire (« oui, c'est bien
-# confirmé, nous sommes ouverts le dimanche »). En français seulement : une annonce faite
-# dans une autre langue n'est pas reconnue.
+# confirmé, nous sommes ouverts le dimanche »). En français, en espagnol et en italien
+# (`_ANNONCE_ETRANGERE`) : une annonce faite en anglais n'est pas reconnue.
 _ANNONCE = re.compile(
     r"\bc'est (?:donc |bien |bon,? c'est )*(?:réservé|enregistré)\b"
     r"|\b(?:réservation|table|commande) (?:est|a été|a bien été) (?:donc |bien |désormais )*"
@@ -40,6 +40,13 @@ _ANNONCE = re.compile(
 # négation ne compte que DANS l'annonce ou juste avant elle : « c'est réservé, n'hésitez
 # pas à rappeler » reste une annonce.
 _NEGATION = re.compile(r"\b(?:pas|rien|aucune?|jamais)\b|\bn'", re.IGNORECASE)
+# Avec leur propre négation : « non » ouvre aussi une phrase française (« Non, c'est réservé »).
+_ANNONCE_ETRANGERE = re.compile(
+    r"\b(?:mesa|reserva|pedido) (?:ya )?(?:está|queda|ha sido) (?:ya )?(?:reservad|registrad|confirmad)[oa]\b"
+    r"|\b(?:está|queda) (?:ya )?(?:reservad|registrad)[oa]\b|\bhe (?:reservado|registrado)\b"
+    r"|\b(?:tavolo|prenotazione|ordine) è (?:già )?(?:stat[oa] )?(?:prenotat|registrat|confermat)[oa]\b"
+    r"|\bè (?:già )?(?:stat[oa] )?(?:prenotat|registrat)[oa]\b|\bho (?:prenotato|registrato)\b", re.IGNORECASE)
+_NEGATION_ETRANGERE = re.compile(r"\b(?:no|non|nada|niente|nulla|ningun[ao]?|nessun[ao]?|todavía|ancora)\b", re.IGNORECASE)
 _PHRASES = re.compile(r"[^.!?…]+[.!?…]*")
 
 
@@ -49,10 +56,10 @@ def phrase_d_annonce(texte: Optional[str]) -> Optional[str]:
     propre = " ".join((texte or "").replace("’", "'").split())
     for phrase in _PHRASES.findall(propre):
         phrase = phrase.strip()
-        trouve = _ANNONCE.search(phrase)
-        if (trouve and not phrase.endswith("?")
-                and not _NEGATION.search(phrase[:trouve.end()])):
-            return phrase
+        for motif, negation in ((_ANNONCE, _NEGATION), (_ANNONCE_ETRANGERE, _NEGATION_ETRANGERE)):
+            trouve = motif.search(phrase)
+            if trouve and not phrase.endswith("?") and not negation.search(phrase[:trouve.end()]):
+                return phrase
     return None
 
 
