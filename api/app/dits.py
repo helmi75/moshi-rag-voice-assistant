@@ -1,5 +1,5 @@
 """Les montants et les heures DITS dans une phrase, en lettres ou en chiffres, en français
-ou en anglais : de quoi vérifier qu'un récapitulatif portait bien ce total et cette heure
+ou en anglais (l'espagnol et l'italien passent par `langues.py`) : de quoi vérifier qu'un récapitulatif portait bien ce total et cette heure
 (`accord.py`, ASSISTANTE-210).
 
 Les nombres sont d'abord lus en entier, puis interprétés par ce qui les entoure. Chercher un
@@ -8,6 +8,8 @@ nombre attendu dans le texte se trompait : « vingt-cinq euros » contient « ci
 """
 import re
 import unicodedata
+
+from . import langues
 
 _UNITES = ("zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix",
            "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf")
@@ -46,12 +48,14 @@ def _en_anglais(n: int) -> str:
     return f"{_UNITS[n // 100]} hundred" + (f" {_en_anglais(n % 100)}" if n % 100 else "")
 
 
+def sans_accent(texte: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texte) if not unicodedata.combining(c))
+
+
 def _mots(texte: str) -> list[str]:
     """Mots sans accent, nombres, et la ponctuation qui sépare. Le trait d'union et
     l'apostrophe s'effacent : « dix-neuf » = « dix neuf »."""
-    sans_accent = "".join(c for c in unicodedata.normalize("NFD", str(texte or "").casefold())
-                          if not unicodedata.combining(c))
-    return re.findall(r"[0-9]+|[a-z]+|[€:,.;?!]", sans_accent)
+    return re.findall(r"[0-9]+|[a-z]+|[€:,.;?!]", sans_accent(str(texte or "").casefold()))
 
 
 _NOMBRES: dict[tuple, int] = {}
@@ -67,7 +71,7 @@ _LE_PLUS_LONG = max(map(len, _NOMBRES))
 def _lire(texte: str) -> list:
     """La phrase, ses nombres lus en entier : « vingt-trois euros » → [23, "euros"]. « 05 » et
     « zéro cinq » restent distincts de « 5 » : ils valent (5,), des minutes ou des centimes."""
-    mots, lus, i = _mots(texte), [], 0
+    mots, lus, i = _mots(langues.lisible(texte)), [], 0
     while i < len(mots):
         if mots[i].isdigit():
             lus.append((int(mots[i]),) if len(mots[i]) == 2 and mots[i][0] == "0" else int(mots[i][:9]))

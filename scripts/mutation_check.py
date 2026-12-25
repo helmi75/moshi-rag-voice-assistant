@@ -1130,6 +1130,15 @@ GARDE_FOUS = [
         panne="appel 305 : la table est créée avant le récapitulatif, le client annule, et on lui dit que rien n'est réservé",
     ),
     GardeFou(
+        nom="Langues : le français et l'anglais ne sont jamais lus comme de l'espagnol ou de l'italien",
+        fichier="api/app/langues.py",
+        avant="        if courante in _NOMBRES:",
+        apres="        if (courante := courante if courante in _NOMBRES else 'es'):  # mutation",
+        tests=["test_espagnol_italien.py"],
+        k="ressort_intact",
+        panne="« une tre formaggi », « Dos Santos » deviennent des nombres dits : une table ou une heure jamais demandée passe le contrôle",
+    ),
+    GardeFou(
         nom="Réservation : un couvert ou une heure jamais dits sont refusés",
         fichier="api/app/llm.py",
         avant="    non_dit = _non_dit(tool_input, conversation)\n    if non_dit:",

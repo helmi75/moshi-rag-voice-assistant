@@ -23,11 +23,12 @@ _TRACE_COMMANDE = "[plats], [total], [nom], [heure]"
 
 _FORMULES = re.compile(
     r"récapitul|c'est (?:bien )?(?:ça|cela|correct|exact)|\bconfirm|\btoujours\b"
-    r"|\brecap|is that (?:right|correct|ok)|does that (?:sound|work)", re.IGNORECASE)
+    r"|\bcorrecto\s*\?|\bresumo\b|\b(?:corretto|giusto)\s*\?"
+    r"|\briepilog|\bricapitol|\brecap|is that (?:right|correct|ok)|does that (?:sound|work)", re.IGNORECASE)
 # Un mot glissé pendant que l'assistante parle ne coupe pas son récapitulatif en deux :
 # GPT-Live écoute pendant qu'elle parle et découpe les tours en conséquence.
 _ACQUIESCE = {"oui", "ouais", "ok", "okay", "d'accord", "hein", "euh", "hum", "mmh", "mhm",
-              "voilà", "yes", "yeah", "allô"}
+              "voilà", "yes", "yeah", "allô", "sí", "vale", "claro", "sì", "certo", "va", "bene"}
 
 
 # « Comment ? », « Allô ? » : il n'a pas entendu la question, il n'y a pas répondu.
@@ -37,9 +38,17 @@ _FAIT_REPETER = re.compile(
     r"(?:me )?(?:le |la )?(?:répéter|redire)"
     r"|(?:je n'ai|j'ai) (?:pas|rien) (?:bien |tout )?(?:compris|entendu)|je (?:ne |n')?(?:comprends|entends) (?:pas|rien)"
     r"|sorry|what|(?:can|could) you (?:repeat|say)(?: that)?(?: again)?"
+    # Espagnol, puis italien (ASSISTANTE-215).
+    r"|c[oó]mo(?: (?:dice|ha dicho|dijo))?|qu[eé](?: (?:dice|ha dicho|dijo))?|perd[oó]ne?|disculpe"
+    r"|(?:me )?(?:lo )?(?:puede|podr[ií]a) (?:repetir|decir)(?:lo|me|melo)?(?: otra vez)?"
+    r"|no (?:l[eoa] )?(?:he )?(?:entend[ií](?:do)?|entiendo|o[ií](?:do|go)?|escuch[eoé](?:ado)?|escuchado)"
+    r"|(?:che )?cosa(?: (?:ha detto|dice))?|come(?: (?:ha detto|dice))?|scusi|prego"
+    r"|(?:me lo |mi )?(?:può|puo|potrebbe) (?:ripetere|ripeterlo|ridire)"
+    r"|non (?:l'ho |la |ho )?(?:capito|capisco|sentito|sento)"
     r"|i (?:didn't|don't) (?:catch|hear|understand|get)(?: that)?", re.IGNORECASE)
 _REMPLISSAGE = {"euh", "ah", "oh", "s'il", "vous", "te", "plaît", "please",
-                "le", "la", "les", "l'heure", "prix", "total", "montant", "fin", "the", "price", "time"}
+                "le", "la", "les", "l'heure", "prix", "total", "montant", "fin", "the", "price", "time",
+                "por", "favor", "bien", "nada", "lo", "siento", "mi", "dispiace", "bene", "niente", "per", "favore", "el", "precio", "il", "prezzo", "totale"}
 
 
 def _signature(demande: dict) -> str:
@@ -106,7 +115,9 @@ def _dit_cette_demande(texte: str, demande: dict) -> bool:
 
     if not texte or _non_dit(demande, texte):
         return False
-    jours = {_JOURS_DITS[mot] for mot in _mots(texte).split() if mot in _JOURS_DITS}
+    # « Domingo », « Sabato » sont aussi des noms de famille : le nom du client n'est pas un jour.
+    nom = _mots(str(demande.get("customer_name") or "")).split()
+    jours = {_JOURS_DITS[mot] for mot in _mots(texte).split() if mot in _JOURS_DITS and mot not in nom}
     try:
         voulu = datetime.strptime(str(demande.get("date")), "%Y-%m-%d").weekday()
     except ValueError:
@@ -128,9 +139,10 @@ def _a_la_forme(texte: str, demande: dict) -> bool:
     """Une formule de récapitulatif, ou une question qui porte le nom."""
     from .llm import _mots
 
-    nom = _mots(str(demande.get("customer_name") or "")).split()
+    nom = dits.sans_accent(_mots(str(demande.get("customer_name") or ""))).split()
+    dit = dits.sans_accent(_mots(texte))
     return bool(_FORMULES.search(texte)) or (
-        "?" in texte and any(len(m) > 1 and f" {m} " in _mots(texte) for m in nom))
+        "?" in texte and any(len(m) > 1 and f" {m} " in dit for m in nom))
 
 
 def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
