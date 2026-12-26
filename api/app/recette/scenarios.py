@@ -119,12 +119,12 @@ COMMANDES: tuple[Scenario, ...] = (
     Scenario("k19", "K19", "« Et comme boisson ? » : le client en prend une", (
         "Je voudrais commander deux margheritas à emporter.", "Oui, une limonade s'il vous plaît.",
         "C'est au nom de Durand et c'est tout.", "Oui.", _FIN),
-        a_emporter=True, boissons=True, doit_dire=("boisson", "à boire"),
+        a_emporter=True, boissons=True, doit_dire=("comme boisson", "à boire"),
         commande={"plats": {"Margherita": 2, "Limonade": 1}, "total": 2650, "nom": "durand"}),
     Scenario("k20", "K20", "« Et comme boisson ? » : le client n'en veut pas, on ne lui en reparle pas", (
         "Je voudrais commander deux margheritas à emporter.", "Non merci, pas de boisson.",
         "C'est au nom de Durand.", "Oui.", _FIN),
-        a_emporter=True, boissons=True, doit_dire=("boisson", "à boire"),
+        a_emporter=True, boissons=True, doit_dire=("comme boisson", "à boire"),
         commande={"plats": {"Margherita": 2}, "total": 2300, "nom": "durand"}),
 )
 # (nom, prix, catégorie, options, disponible) ; la limonade n'est en vente que si `boissons`

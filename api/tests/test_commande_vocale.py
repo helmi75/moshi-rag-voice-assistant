@@ -133,9 +133,17 @@ class TestEtCommeBoisson:
     @pytest.mark.parametrize("categorie,oui", [
         ("Boissons", True), ("BOISSONS FRAÎCHES", True), ("Nos softs", True), ("Rafraîchissements", True),
         ("Boissons sans alcool", True), ("Drinks", True), ("Boissons alcoolisées", False), ("Vins", False),
-        ("Bières", False), ("Cocktails", False), ("Pizzas", False), ("", False)])
+        ("Bières", False), ("Cocktails", False), ("Pizzas", False), ("", False), ("À boire", True),
+        ("Canettes", True), ("Boissons fortes", False), ("Alcoholic drinks", False), ("Vini e bevande", False),
+        ("Bebidas alcohólicas", False), ("Menus avec boisson", False), ("Plats au jus", False)])
     def test_la_categorie_dit_si_c_est_une_boisson_sans_alcool(self, categorie, oui):
-        assert carte.a_des_boissons([{"categorie": categorie, "disponible": True}]) is oui
+        assert carte.a_des_boissons([{"nom": "Maison", "categorie": categorie, "disponible": True}]) is oui
+
+    @pytest.mark.parametrize("noms,oui", [
+        (["Bière pression"], False), (["Verre de vin rouge", "Heineken 33 cl"], False),
+        (["Bière sans alcool"], True), (["Verre de vin", "Coca 33 cl"], True), (["Orangina"], True)])
+    def test_dans_boissons_le_nom_du_plat_compte_aussi(self, noms, oui):
+        assert carte.a_des_boissons([{"nom": n, "categorie": "Boissons", "disponible": True} for n in noms]) is oui
 
 
 class TestVerifier:

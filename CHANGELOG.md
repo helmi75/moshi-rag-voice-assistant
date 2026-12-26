@@ -13,7 +13,8 @@
 - Commande à emporter : quand la carte a une boisson sans alcool en vente et que le client n'en a
   pas pris, Marie demande « Et comme boisson ? » à la place de « Et avec ça ? ». Une seule fois, et
   pas s'il a déjà dit « c'est tout ». Une boisson se reconnaît à sa catégorie (« Boissons »,
-  « Softs », « Jus »…). Les vins, les bières et les cocktails ne déclenchent pas la question.
+  « Softs », « Jus »…). L'alcool reconnu à son nom (vin, bière, cocktail…) ne
+  déclenche pas la question.
 
 ## Non publiée — Annuler et changer sans se tromper (26/12/2026, ASSISTANTE-216)
 

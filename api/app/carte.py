@@ -153,19 +153,30 @@ def par_categorie(articles: list[dict]) -> list[dict]:
     return list(groupes.values())
 
 
-# Une boisson se reconnaît au nom que le restaurateur a donné à sa catégorie. Pas les vins, les
-# bières ni les cocktails : Marie ne doit pas pousser à l'alcool, et rien ne vérifie l'âge.
-_BOISSONS = {"boisson", "boissons", "soft", "softs", "soda", "sodas", "jus", "eau", "eaux", "limonades",
-             "rafraichissement", "rafraichissements", "drink", "drinks", "bebidas", "bevande", "bibite"}
-_ALCOOL = {"alcool", "alcools", "alcoolise", "alcoolisee", "alcoolises", "alcoolisees", "vin", "vins",
-           "biere", "bieres", "cocktail", "cocktails", "aperitif", "aperitifs"}
+# Une boisson se reconnaît au nom que le restaurateur a donné à sa catégorie. L'alcool est écarté,
+# dans ce nom comme dans celui du plat : Marie n'y pousse pas, rien ne vérifie l'âge. Un alcool
+# sous un nom inconnu d'ici (« Côtes du Rhône » rangé dans « Boissons ») passe donc encore.
+_BOISSONS = {"boisson", "boissons", "boire", "soft", "softs", "soda", "sodas", "jus", "eau", "eaux", "limonade",
+             "limonades", "canette", "canettes", "rafraichissement", "rafraichissements", "drink", "drinks",
+             "bebida", "bebidas", "bevande", "bibite"}
+_ALCOOL = re.compile(
+    r"\b(?:al[ck]o+h?ol\w*|vins?|vini|vino|wines?|bieres?|beers?|birr[ae]|cervezas?|cocktails?|aperitifs?|digestifs?|fortes?"
+    r"|spiritueu\w+|spirits?|liqueurs?|champagnes?|prosecco|cidres?|roses?|pression|pintes?|spritz|mojitos?|kirs?"
+    r"|whisk\w+|rhums?|vodka|gin|pastis|ricard|heineken|leffe|peroni|moretti|1664)\b")
+_COMPOSE = {"menu", "menus", "formule", "formules", "plat", "plats"}      # « Menus avec boisson »
+
+
+def _alcool(nom) -> bool:
+    texte = cle(nom)
+    return bool(_ALCOOL.search(texte)) and "sans alcool" not in texte
 
 
 def a_des_boissons(articles: list[dict]) -> bool:
-    """Y a-t-il de quoi répondre à « Et comme boisson ? » : une boisson disponible, sans alcool."""
+    """Y a-t-il de quoi répondre à « Et comme boisson ? » : une boisson en vente, sans alcool reconnu."""
     for a in articles:
         mots = set(cle(a["categorie"]).split())
-        if a["disponible"] and mots & _BOISSONS and ("sans" in mots or not mots & _ALCOOL):
+        if (a["disponible"] and mots & _BOISSONS and not mots & _COMPOSE
+                and not _alcool(a["categorie"]) and not _alcool(a["nom"])):
             return True
     return False
 
