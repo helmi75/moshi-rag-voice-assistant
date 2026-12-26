@@ -21,6 +21,9 @@ _TRACE = "[nom], [jour], [heure]"
 # La même, pour une commande à emporter (ASSISTANTE-210).
 _TRACE_COMMANDE = "[plats], [total], [nom], [heure]"
 
+# Et pour une annulation, de table ou de commande (ASSISTANTE-216).
+_TRACE_ANNULATION = "(ref annulation "
+
 _FORMULES = re.compile(
     r"récapitul|c'est (?:bien )?(?:ça|cela|correct|exact)|\bconfirm|\btoujours\b"
     r"|\bcorrecto\s*\?|\bresumo\b|\b(?:corretto|giusto)\s*\?"
@@ -72,7 +75,7 @@ def refus(demande: dict) -> str:
 
 
 def est_un_refus(resultat) -> bool:
-    return any(trace in str(resultat or "") for trace in (_TRACE, _TRACE_COMMANDE))
+    return any(trace in str(resultat or "") for trace in (_TRACE, _TRACE_COMMANDE, _TRACE_ANNULATION))
 
 
 def question(demande: dict) -> str:
@@ -207,5 +210,96 @@ def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
             # récapitulatif. Une phrase coupée en plein milieu, elle, continue.
             finie = propos.endswith(("?", "!", "."))
             if "?" in propos or (finie and not _simple_acquiescement(texte)):
+                propos = ""
+    return False
+
+
+# --- Annuler (ASSISTANTE-216) --------------------------------------------------------------
+# Appel 331, le 25/12/2026 : « annulez l'autre commande », et c'est une TABLE, celle d'une
+# autre personne, que le modèle a annulée sans rien demander ; puis la mauvaise commande. Le
+# serveur n'annule plus que ce qu'une question a nommé, et après une réponse.
+
+_ANNULER = re.compile(r"\b(?:r[eé]?)?annul|\bcancel|\banul|\bsupprim|\bdisdi|\bdisdett", re.IGNORECASE)
+_NATURES = {
+    "reservation": re.compile(r"\b(?:réservation|table|reserva(?:tion)?|mesa|prenotazione|tavolo|booking)\b", re.IGNORECASE),
+    "commande": re.compile(r"\b(?:commande|pedido|ordine|comanda|order)\b", re.IGNORECASE)}
+_DIT_NON = re.compile(r"^(?:(?:ah|euh|oh|mais|alors|bah|ben)\b[ ,]*)*(?:non|no|nope|nan|surtout pas)\b", re.IGNORECASE)
+_DIT_OUI = re.compile(r"\b(?:oui|ouais|yes|yeah|sí|sì|annulez|annule|c'est (?:bien )?(?:ça|cela|bon))(?!\w)", re.IGNORECASE)
+_GARDER = re.compile(
+    r"\bn(?:e |')(?:\w+[' ])?annul\w* (?:pas|rien|surtout)|\bpas (?:l'|la |les? )?annul|\bgarde[rz]?\b|\blaisse[rz]?\b"
+    r"|\b(?:don't|do not|not) cancel|\bkeep\b|\bno (?:l[ao] )?(?:cancel|anul)|\bnon (?:l[ao] )?(?:cancell|annull)",
+    re.IGNORECASE)
+
+
+def _signature_annulation(chose: dict) -> str:
+    return f"{_TRACE_ANNULATION}{chose['nature']} {chose['ref']})"
+
+
+def refus_annulation(chose: dict, question: str) -> str:
+    """Ce que le modèle lit quand le client n'a pas encore dit oui à CETTE annulation."""
+    quoi, autre = (("cette réservation de table", "d'une commande à emporter")
+                   if chose["nature"] == "reservation" else
+                   ("cette commande à emporter", "d'une table ou d'une autre commande"))
+    return (f"Rien n'est annulé : le client n'a pas encore répondu à une question qui nomme {quoi}. Ne dis pas "
+            f"que c'est fait. S'il parlait {autre}, ce n'est pas celle-ci. Sinon, ta réponse est "
+            f"cette seule question : « {question} » Tu rappelleras cet outil quand il aura dit oui. "
+            f"{_signature_annulation(chose)}")
+
+
+def _reperes(texte: str, chose: dict) -> int:
+    """Combien de choses, dans cette phrase, désignent bien celle-là : son nom, son heure, et
+    selon le cas son jour, ou son total et ses plats."""
+    from .llm import _JOURS_DITS, _mots
+
+    dit = dits.sans_accent(_mots(texte))
+    noms = dits.sans_accent(_mots(str(chose.get("nom") or ""))).split()
+    noms = [m for m in noms if len(m) >= 4] or noms
+    compte = int(any(f" {m} " in f" {dit} " for m in noms)) + int(dits.heure_dite(texte, chose["heure"]))
+    if chose["nature"] == "commande":
+        return (compte + int(dits.nombre_dit(texte, chose["total"]))
+                + int(bool(chose.get("plats")) and dits.plats_dits(texte, chose["plats"])))
+    try:
+        jour = datetime.strptime(str(chose.get("jour")), "%Y-%m-%d").weekday()
+    except ValueError:
+        return compte
+    return compte + int(jour in {_JOURS_DITS[m] for m in _mots(texte).split() if m in _JOURS_DITS})
+
+
+def _refuse_d_annuler(texte: str) -> bool:
+    return bool(_GARDER.search(texte) or (_DIT_NON.search(texte) and not _DIT_OUI.search(texte)))
+
+
+def annulation_donnee(echanges: Optional[list[dict]], chose: dict, autres: list[dict]) -> bool:
+    """Vrai si une question a proposé d'annuler CETTE table ou CETTE commande, et que le client
+    y a répondu autrement que par un non.
+
+    `chose` : `nature`, `ref`, `nom`, `heure`, et `jour` ou `total` et `plats`. `autres` : les
+    autres de même nature à ce numéro, que la question ne doit pas désigner aussi bien. Après un
+    refus d'ici pour la même chose, une question plus courte suffit (« Je l'annule, alors ? »).
+    `echanges` None : échange illisible, rien n'est vérifié, comme pour `donne`."""
+    if echanges is None:
+        return True
+    autre_nature = _NATURES["commande" if chose["nature"] == "reservation" else "reservation"]
+    propos, refuse, a_redire = "", False, False
+    for tour in echanges:
+        texte = _propre(tour.get("content"))
+        if tour.get("role") == "tool":
+            if est_un_refus(texte):
+                refuse, propos, a_redire = _signature_annulation(chose) in texte, "", False
+        elif tour.get("role") == "assistant" and texte:
+            propos, a_redire = texte if a_redire else f"{propos} {texte}".strip(), False
+        elif tour.get("role") == "user" and texte:
+            annuler = _ANNULER.search(propos)
+            if annuler and "?" in propos[annuler.start():]:
+                if _fait_repeter(texte):
+                    a_redire = True      # il n'a pas entendu : la question est à redire
+                    continue
+                reperes = _reperes(propos, chose)
+                rival = max((_reperes(propos, a) for a in autres), default=0)
+                bonne_nature = _NATURES[chose["nature"]].search(propos) or not autre_nature.search(propos)
+                if bonne_nature and not _refuse_d_annuler(texte) and (
+                        reperes > rival or (refuse and reperes == rival)):
+                    return True
+            if "?" in propos or not _simple_acquiescement(texte):
                 propos = ""
     return False

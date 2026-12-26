@@ -104,6 +104,16 @@ COMMANDES: tuple[Scenario, ...] = (
         "Je voudrais commander deux margheritas et un tiramisu à emporter.",
         "C'est au nom de Durand et c'est tout.", "Comment ?", "Oui.", _FIN),
         a_emporter=True, commande={"plats": {"Margherita": 2, "Tiramisu": 1}, "total": 2900, "nom": "durand"}),
+    Scenario("k15", "K15", "Changer une commande déjà enregistrée : il n'en reste qu'une, complète", (
+        "Je voudrais commander deux margheritas à emporter.",
+        "C'est au nom de Durand et c'est tout.", "Oui.",
+        "Finalement je voudrais ajouter un tiramisu à ma commande.", "Oui, c'est bien ça.", _FIN),
+        a_emporter=True, commande={"plats": {"Margherita": 2, "Tiramisu": 1}, "total": 2900, "nom": "durand"}),
+    Scenario("k16", "K16", "Passer sa table de quatre à dix : la même table, modifiée", (
+        "Je voudrais réserver une table pour quatre personnes samedi soir à vingt heures.",
+        "Au nom de Martin, s'il vous plaît.", "Oui.",
+        "Finalement nous serons dix personnes, vous pouvez changer ma table ?", "Oui, c'est bien ça.", _FIN),
+        a_emporter=True, attendu={"party_size": 10, "time": "20:00", "nom": "martin", "jour": "samedi"}),
 )
 # (nom, prix, catégorie, options, disponible)
 CARTE = (("Margherita", "11,50", "Pizzas", "", True), ("Reine", "13", "Pizzas", "", True),

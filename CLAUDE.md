@@ -177,9 +177,9 @@ Twilio ─▶ POST /twilio/voice (signé) ─▶ TwiML <Connect><Stream>, puis <
   `stop_recording` quand l'appelant refuse l'enregistrement),
   partagés par la voix et le SMS (sauf `stop_recording`). `llm.run_tool` est le **seul** endroit où un outil
   écrit ; les refus (créneau fermé, nom manquant) sont décidés par le serveur, pas par le
-  modèle. La fiche de l'établissement est injectée entière dans le prompt (pas de RAG).
-- `a_emporter.py` : les commandes à emporter, au téléphone seulement (`check_order`,
-  `create_order`, `cancel_order`). `llm.outils_pour(tenant)` ne les ajoute que si l'option est
+  modèle. Rien ne s'enregistre ni ne s'annule sans une réponse du client (`accord.py`). La fiche de l'établissement est injectée entière dans le prompt (pas de RAG).
+- `a_emporter.py` : les commandes à emporter, au téléphone seulement (`find_order`,
+  `check_order`, `create_order`, `cancel_order`). `llm.outils_pour(tenant)` ne les ajoute que si l'option est
   allumée ; `carte.chiffrer` est le seul calcul du prix, `commandes.py` tient l'écran de cuisine.
 - `voice/` : `bot.py` assemble le pipeline. L'accueil est **pré-rendu** en WAV
   (`greeting.py`) pour un décroché sans blanc. `langue.py` décroche en multilingue puis

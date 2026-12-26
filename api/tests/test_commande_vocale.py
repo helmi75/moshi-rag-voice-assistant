@@ -133,7 +133,7 @@ class TestVerifier:
     @pytest.mark.parametrize("maintenant,demandee,attendu", [
         ((19, 12), None, "19:35"), ((19, 10), None, "19:30"), ((19, 12), "21:00", "21:00"),
         ((19, 12), "19:20", "Trop tôt"), ((19, 12), "18:00", "Trop tôt"), ((19, 12), "7h", "illisible"),
-        ((17, 0), None, "Retrait impossible"), ((22, 25), None, "Retrait impossible"),
+        ((17, 0), None, "Retrait impossible"), ((22, 25), None, "Trop tard"),
         # Un dessert ajouté trois minutes plus tard : l'heure déjà annoncée tient encore.
         ((19, 18), "19:35", "19:35")])
     def test_l_heure_de_retrait(self, pizzeria, horloge_fixe, maintenant, demandee, attendu):
@@ -190,9 +190,9 @@ class TestCreer:
         appel = calls.start_call("CA-double", pizzeria.id, CLIENT)
         _creer(pizzeria, call_id=appel)
         assert "déjà enregistrée" in _creer(pizzeria)["error"]
-        # Dans le même appel, même une autre : le client a changé d'avis, on annule d'abord.
+        # Dans le même appel, même une autre : le client a changé d'avis, on la remplace.
         une = [{"dish": "Margherita", "quantity": 1}]
-        assert "cancel_order" in _creer(pizzeria, call_id=appel, items=une)["error"]
+        assert "replaces_order 1" in _creer(pizzeria, call_id=appel, items=une)["error"]
         assert _creer(pizzeria, items=une)["status"] == "confirmed"
         assert _creer(pizzeria, numero=AUTRE)["status"] == "confirmed"
 

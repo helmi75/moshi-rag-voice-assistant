@@ -334,7 +334,8 @@ suite. ») : l'assistante vient de la dire, elle la redirait.
 
 
 # Ajoutées seulement si l'établissement prend des commandes à emporter (ASSISTANTE-210).
-_COMMANDES_VOIX = """Une commande à emporter se délègue aussi : la vérifier, l'enregistrer, l'annuler. Ne dis
+_COMMANDES_VOIX = """Une commande à emporter se délègue aussi : la vérifier, l'enregistrer, la relire,
+la changer, l'annuler. « Commande » n'est jamais une table : précise-le en déléguant. Ne dis
 jamais un prix de plat, un total ou une heure de retrait que la délégation n'a pas rendu ou
 que la carte ne porte pas. Son récapitulatif se dit en entier, avec le total et l'heure.
 S'il te le fait répéter (« comment ? », « pardon ? », « allô ? »), redis-le EN ENTIER, plats,
@@ -719,9 +720,14 @@ class Appel:
                 texte = ("Le travail demandé n'a pas pu être fait. Dis-le simplement au client, sans "
                          "inventer de raison, et propose-lui de rappeler dans quelques minutes.")
         dementi = self._dementi(texte)
+        refus = [f"{o['nom']} : {motif[:200]}" for o in self.outils_appeles[deja:]
+                 if (motif := llm.motif_de_refus(o["resultat"]))]
         self.delegations.append({
             "t_ms": int((time.monotonic() - self._debut) * 1000),
             "outils": [o["nom"] for o in self.outils_appeles[deja:]],
+            # Pourquoi un outil a dit non (ASSISTANTE-216) : sans cela, un appel qui tourne en
+            # rond ne s'explique pas après coup.
+            **({"refus": refus} if refus else {}),
             # La durée du travail, et celle de chaque génération demandée au modèle (None :
             # restée sans réponse) : le 09/10/2026, rien ne disait où le temps était passé.
             "ms": int((time.monotonic() - debut) * 1000), "generations_ms": durees[:12],
@@ -864,9 +870,11 @@ class Appel:
         if self.outils_appeles:
             lignes.append("")
             lignes.append("Outils déjà appelés pendant cet appel :")
+            # 1 500 caractères : deux commandes retrouvées avec leurs options dépassent 600, et un
+            # plat coupé serait un plat inventé (ASSISTANTE-216).
             for outil in self.outils_appeles:
                 lignes.append(f"- {outil['nom']}({json.dumps(outil['arguments'], ensure_ascii=False)}) "
-                              f"→ {str(outil.get('resultat'))[:600]}")
+                              f"→ {str(outil.get('resultat'))[:1500]}")
         if any(d["dementi"] for d in self.delegations):
             lignes.append("")
             lignes.append("Constat du serveur : RIEN n'est enregistré pour cet appel à cet instant. Si le "
@@ -982,11 +990,11 @@ class Appel:
                                     # Le tour en cours : ce qui a été dit avant ne compte plus
                                     # après une commande annulée puis refusée (`annonce`).
                                     "tour": max(0, len(self.transcription()) - 1)})
-        if nom in ("create_reservation", "create_order"):
+        if nom in ("create_reservation", "create_order", "cancel_reservation", "cancel_order"):
             if accord.est_un_refus(resultat):
                 self._refus_d_accord = (len(self.fragments), str(resultat))
                 logger.info(f"[gpt-live] appel {self.call_sid} : {nom} refusé, le client n'a pas "
-                            "encore répondu à un récapitulatif")
+                            "encore répondu à la question")
             try:
                 reference = json.loads(resultat).get("reservation_id")
                 if reference:

@@ -783,11 +783,38 @@ async def _refuser_l_enregistrement(call_id: Optional[int]) -> str:
         ensure_ascii=False)
 
 
+def motif_de_refus(resultat) -> Optional[str]:
+    """Le motif rendu au modèle quand un outil a dit non, ou None."""
+    try:
+        motif = json.loads(resultat).get("error")
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return str(motif) if motif else None
+
+
 async def run_tool(tenant: Tenant, name: str, tool_input: dict,
                    caller_number: Optional[str] = None,
                    call_id: Optional[int] = None,
                    conversation: Optional[str] = None,
                    echanges: Optional[list[dict]] = None) -> str:
+    """Exécute un outil métier (`_executer_l_outil`), et garde au journal pourquoi il a dit
+    non : l'appel 327 du 25/12/2026 a abandonné une commande après cinq vérifications, et rien
+    n'en disait la raison (ASSISTANTE-216)."""
+    resultat = await _executer_l_outil(tenant, name, tool_input, caller_number, call_id, conversation, echanges)
+    motif = motif_de_refus(resultat)
+    if motif:
+        # Le début seulement : la suite peut porter un nom ou un numéro. Le motif entier est au
+        # journal de l'appel (`voice/live.py`), effacé avec lui.
+        logger.info(f"outil {name} refusé (établissement {tenant.id}, appel {call_id}) : "
+                    f"{re.split(r'[:(«]', motif)[0].strip()[:120]}")
+    return resultat
+
+
+async def _executer_l_outil(tenant: Tenant, name: str, tool_input: dict,
+                            caller_number: Optional[str] = None,
+                            call_id: Optional[int] = None,
+                            conversation: Optional[str] = None,
+                            echanges: Optional[list[dict]] = None) -> str:
     """Exécute un outil métier. Partagé entre le mode Gather (respond) et le
     pipeline streaming Pipecat (voice/bot.py).
 
@@ -874,6 +901,45 @@ async def run_tool(tenant: Tenant, name: str, tool_input: dict,
         return _refus(CARNET_INJOIGNABLE)
 
 
+def _a_annuler(reservation: dict) -> dict:
+    return {"nature": "reservation", "ref": reservation["id"], "nom": reservation["customer_name"],
+            "heure": _hhmm(reservation["time"]), "jour": _jour(reservation["date"])}
+
+
+def _en_clair(reservation: dict) -> str:
+    """« samedi 26 décembre à 21 h, pour 5 personnes »."""
+    heure, _, minutes = _hhmm(reservation["time"]).partition(":")
+    couverts = reservation["party_size"]
+    return (f"{' '.join(_jour_en_clair(reservation['date']).split()[:3])} à {heure.lstrip('0') or '0'} h"
+            f"{'' if minutes == '00' else ' ' + minutes}, pour {couverts} personne{'' if str(couverts) == '1' else 's'}")
+
+
+async def _connues(carnet, telephone: Optional[str], a_partir_de: Optional[str] = None) -> list[dict]:
+    """Les réservations à venir de ce numéro. Un carnet qui n'a pas su chercher rend une liste
+    vide : ne plus pouvoir réserver du tout serait pire qu'un doublon."""
+    if not (telephone or "").strip():
+        return []
+    try:
+        return await carnet.retrouver(telephone.strip(), a_partir_de=a_partir_de)
+    except connecteurs.Refus:
+        return []
+
+
+def _deja_reservee(deja: dict, couverts) -> str:
+    """Une table existe à ce numéro, à cette heure : on propose de la MODIFIER. Le 25/12/2026,
+    ce refus finissait par « prends le message » : le client qui passait de quatre à dix a
+    entendu qu'on transmettait à l'équipe, et n'a pas compris si c'était réservé."""
+    change = _fourni(couverts) and str(couverts) != str(deja["party_size"])
+    question = (f"Vous avez déjà une table à ce numéro, au nom de {deja['customer_name']}, {_en_clair(deja)}. "
+                + (f"Je la passe à {couverts} ?" if change else "C'est bien celle-là ?"))
+    return (f"Ce numéro a déjà une réservation ce jour-là à cette heure (identifiant {deja['id']}, au nom de "
+            f"{deja['customer_name']}, {deja['party_size']} personnes). N'en crée pas une seconde. Si le client n'a pas "
+            f"déjà demandé de la changer, dis-lui tout de suite : « {question} » S'il est d'accord, appelle "
+            "modify_reservation avec cet identifiant, pour le nombre comme pour le nom, même pour un grand "
+            "nombre : ne prends pas de message pour ça. Seulement s'il veut une DEUXIÈME table au même "
+            "moment, prends le message.")
+
+
 async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
                            caller_number: Optional[str], call_id: Optional[int],
                            conversation: Optional[str] = None,
@@ -904,11 +970,20 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
             )
         reservation_id = existante["id"]
         if name == "cancel_reservation":
+            # Appel 331, le 25/12/2026 : « annulez l'autre commande », et la table d'une autre
+            # personne a été annulée sans un mot (ASSISTANTE-216).
+            chose = _a_annuler(existante)
+            autres = [_a_annuler(r) for r in await _connues(carnet, caller_number)
+                      if str(r["id"]) != str(reservation_id)]
+            if not accord.annulation_donnee(echanges, chose, autres):
+                return _refus(accord.refus_annulation(chose, (
+                    f"Vous voulez annuler la réservation de {existante['customer_name']}, {_en_clair(existante)} ?")))
             await carnet.annuler(reservation_id)
             notifications.planifier(tenant, "reservation_annulee",
                                     {"reservation": existante, "appel_id": call_id})
             return json.dumps(
                 {"status": "cancelled", "reservation_id": reservation_id,
+                 "customer_name": existante["customer_name"],
                  "date": existante["date"], "time": existante["time"]},
                 ensure_ascii=False)
         # Un nom fait d'espaces n'est pas un nom : l'accepter effacerait celui de la table.
@@ -968,6 +1043,18 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
                 f"({rectifiee}). C'est cette date qu'il faut annoncer et enregistrer.")
         if not reponse.get("available"):
             reponse["consigne"] = _consigne_complet(reponse.get("autres_horaires") or [])
+        # Dit dès la vérification : le 25/12/2026 (appel 333), le client a donné son nom, dit
+        # oui au récapitulatif, et n'a appris qu'à la fin, mal, qu'une table existait déjà.
+        deja = [r for r in await _connues(carnet, caller_number, _jour(jour)) if _jour(r["date"]) == _jour(jour)]
+        if deja:
+            heure, couverts = _hhmm(tool_input["time"]), tool_input.get("party_size")
+            meme = next((r for r in deja if _hhmm(r["time"]) == heure), None)
+            reponse["deja_a_ce_numero"] = [
+                {"reservation_id": r["id"], "customer_name": r["customer_name"], "time": r["time"],
+                 "party_size": r["party_size"]} for r in deja]
+            reponse["consigne_deja"] = (_deja_reservee(meme, couverts) if meme else (
+                "Ce numéro a déjà une table ce jour-là à une autre heure. S'il veut la déplacer : "
+                "modify_reservation. S'il en veut une autre : continue."))
         return json.dumps(reponse, ensure_ascii=False)
 
     # create_reservation
@@ -1006,20 +1093,9 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
     jour, heure = _jour(tool_input["date"]), _hhmm(tool_input["time"])
     telephone = (caller_number or "").strip()
     if telephone:
-        try:
-            connues = await carnet.retrouver(telephone, a_partir_de=jour)
-        except connecteurs.Refus:
-            # Le carnet n'a pas su faire la recherche. On ne sait pas s'il y a un
-            # doublon — et ne plus pouvoir réserver du tout serait pire qu'un doublon.
-            connues = []
-        for deja in connues:
+        for deja in await _connues(carnet, telephone, jour):
             if _jour(deja["date"]) == jour and _hhmm(deja["time"]) == heure:
-                return _refus(
-                    "Ce numéro a déjà une réservation ce jour-là à cette heure (identifiant "
-                    f"{deja['id']}, au nom de {deja['customer_name']}). N'en crée pas une "
-                    "seconde. Pour corriger le nom ou le nombre de personnes, appelle "
-                    "modify_reservation avec cet identifiant. Si le client veut vraiment une "
-                    "autre table au même moment, prends le message.")
+                return _refus(_deja_reservee(deja, tool_input["party_size"]))
     notes = tool_input.get("notes")
     if rappel:
         mention = (f"Joignable au {rappel} (numéro donné par l'appelant"
