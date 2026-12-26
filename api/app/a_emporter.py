@@ -141,11 +141,17 @@ Aucune commande n'est prise en ce moment. Dis-le simplement et propose un messag
     lignes = "\n".join(f"{c['nom']} : " + " ; ".join(_plat_en_texte(a) for a in c["articles"])
                        for c in carte.par_categorie(articles))
     masque = "\n   Numéro masqué : demande un numéro où le joindre, pour callback_number." if numero_masque else ""
+    # Une question à la place de l'autre, pas en plus : l'appel ne s'allonge pas (ASSISTANTE-217).
+    relance = "« Et avec ça ? », une seule fois."
+    if carte.a_des_boissons(articles):
+        relance = """« Et comme boisson ? » s'il n'a rien pris à boire,
+   sinon « Et avec ça ? ». UNE seule de ces questions, une seule fois dans l'appel, et
+   aucune s'il a dit « c'est tout ». Il n'en veut pas : passe au nom, n'en reparle plus."""
     return f"""# Commande à emporter — dans l'ordre
 Tu prends AUSSI les commandes à emporter, à retirer AUJOURD'HUI, payées sur place. Aucun
 nombre de personnes à demander.
 1. Note les plats de la carte ci-dessous, leur nombre et leurs options. Un choix
-   OBLIGATOIRE manque : demande-le. Quand il a fini : « Et avec ça ? », une seule fois.
+   OBLIGATOIRE manque : demande-le. Quand il a fini : {relance}
 2. Le NOM, comme pour une réservation.{masque}
 3. Appelle check_order (« Je vérifie tout de suite. »). Dès que possible, sauf s'il veut
    plus tard. Ne calcule JAMAIS un prix ni un total toi-même.

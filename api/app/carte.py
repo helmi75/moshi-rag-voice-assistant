@@ -153,6 +153,23 @@ def par_categorie(articles: list[dict]) -> list[dict]:
     return list(groupes.values())
 
 
+# Une boisson se reconnaît au nom que le restaurateur a donné à sa catégorie. Pas les vins, les
+# bières ni les cocktails : Marie ne doit pas pousser à l'alcool, et rien ne vérifie l'âge.
+_BOISSONS = {"boisson", "boissons", "soft", "softs", "soda", "sodas", "jus", "eau", "eaux", "limonades",
+             "rafraichissement", "rafraichissements", "drink", "drinks", "bebidas", "bevande", "bibite"}
+_ALCOOL = {"alcool", "alcools", "alcoolise", "alcoolisee", "alcoolises", "alcoolisees", "vin", "vins",
+           "biere", "bieres", "cocktail", "cocktails", "aperitif", "aperitifs"}
+
+
+def a_des_boissons(articles: list[dict]) -> bool:
+    """Y a-t-il de quoi répondre à « Et comme boisson ? » : une boisson disponible, sans alcool."""
+    for a in articles:
+        mots = set(cle(a["categorie"]).split())
+        if a["disponible"] and mots & _BOISSONS and ("sans" in mots or not mots & _ALCOOL):
+            return True
+    return False
+
+
 def lire(tenant_id: int, article_id: int) -> Optional[dict]:
     return next((a for a in lister(tenant_id) if a["id"] == article_id), None)
 

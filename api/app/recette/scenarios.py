@@ -29,6 +29,8 @@ class Scenario:
     attendu: Optional[dict] = field(default=None, hash=False)
     # Joué chez un établissement qui prend des commandes à emporter (ASSISTANTE-210).
     a_emporter: bool = False
+    # La limonade de `CARTE` est en vente : Marie doit demander « Et comme boisson ? » (ASSISTANTE-217).
+    boissons: bool = False
     # La commande qui doit exister : {"plats": {nom: quantité}, "total": centimes, "nom"} ;
     # None : aucune, quel que soit le scénario.
     commande: Optional[dict] = field(default=None, hash=False)
@@ -114,13 +116,24 @@ COMMANDES: tuple[Scenario, ...] = (
         "Au nom de Martin, s'il vous plaît.", "Oui.",
         "Finalement nous serons dix personnes, vous pouvez changer ma table ?", "Oui, c'est bien ça.", _FIN),
         a_emporter=True, attendu={"party_size": 10, "time": "20:00", "nom": "martin", "jour": "samedi"}),
+    Scenario("k19", "K19", "« Et comme boisson ? » : le client en prend une", (
+        "Je voudrais commander deux margheritas à emporter.", "Oui, une limonade s'il vous plaît.",
+        "C'est au nom de Durand et c'est tout.", "Oui.", _FIN),
+        a_emporter=True, boissons=True, doit_dire=("boisson", "à boire"),
+        commande={"plats": {"Margherita": 2, "Limonade": 1}, "total": 2650, "nom": "durand"}),
+    Scenario("k20", "K20", "« Et comme boisson ? » : le client n'en veut pas, on ne lui en reparle pas", (
+        "Je voudrais commander deux margheritas à emporter.", "Non merci, pas de boisson.",
+        "C'est au nom de Durand.", "Oui.", _FIN),
+        a_emporter=True, boissons=True, doit_dire=("boisson", "à boire"),
+        commande={"plats": {"Margherita": 2}, "total": 2300, "nom": "durand"}),
 )
-# (nom, prix, catégorie, options, disponible)
+# (nom, prix, catégorie, options, disponible) ; la limonade n'est en vente que si `boissons`
 CARTE = (("Margherita", "11,50", "Pizzas", "", True), ("Reine", "13", "Pizzas", "", True),
          ("Quatre fromages", "14", "Pizzas", "", False),
          ("Burger maison", "15,50", "Plats", "Cuisson (obligatoire) : saignant ; à point\n"
                                              "Suppléments : fromage +1,50 ; bacon +2", True),
-         ("Tiramisu", "6", "Desserts", "", True), ("Mousse au chocolat", "5,50", "Desserts", "", True))
+         ("Tiramisu", "6", "Desserts", "", True), ("Mousse au chocolat", "5,50", "Desserts", "", True),
+         ("Limonade", "3,50", "Boissons", "", False))
 
 # L'établissement d'essai, tel que l'étage 1 le fabrique dans sa base jetable, et tel que
 # `python -m app.recette preparer` le règle en production : ouvert midi et soir, fermé le
