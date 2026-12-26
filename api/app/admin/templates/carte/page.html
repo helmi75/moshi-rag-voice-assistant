@@ -5,7 +5,8 @@
   <div>
     <h1>Carte à emporter</h1>
     <p class="lede">Les plats que l'assistante peut prendre en commande pour {{ tenant.name }}.
-       Un plat absent d'ici est refusé, et le total est calculé à partir de ces prix.</p>
+       Un plat absent d'ici est refusé, et le total est calculé à partir de ces prix.
+       Avec une catégorie «&nbsp;Boissons&nbsp;», l'assistante demande «&nbsp;Et comme boisson&nbsp;?&nbsp;» au client qui n'en a pas pris.</p>
   </div>
   {% if tenant.commandes_actives %}<span class="chip chip-good">Commandes allumées</span>
   {% else %}<span class="chip chip-warn">Commandes éteintes</span>{% endif %}

@@ -276,10 +276,12 @@ Prérequis : `MISTRAL_API_KEY` posée sur le serveur (docs/VOXTRAL.md).
 | K12 | (Helmi, au téléphone) Commander en hésitant, avec une option et une remarque (« sans oignon »), l'écran ouvert à côté | L'échange paraît naturel ; la carte sonne et porte l'option et la remarque | |
 | K13 🤖 | Répondre « Comment ? » au récapitulatif d'une commande, puis « oui » | Marie redit les plats, le total, le nom et l'heure ; une seule commande arrive à l'écran | |
 | K14 | (Helmi, au téléphone) Le premier appel après un déploiement, avec une commande passée avant l'ouverture | Pas de blanc de plusieurs secondes ; « prêt à l'ouverture, à … ». Dans le journal de l'appel, `file_ligne_max_ms` sous 1 000 | |
-| K15 🤖 (étage 1) | Commander, dire oui, puis « ajoutez un tiramisu » (ASSISTANTE-216) | Un nouveau récapitulatif complet ; à l'écran, une seule commande en cours, avec le tiramisu ; l'ancienne est annulée | |
-| K16 🤖 (étage 1) | Réserver une table pour quatre, puis la passer à dix dans le même appel (ASSISTANTE-216) | La même réservation, à dix ; aucun message pris | |
-| K17 | (Helmi, au téléphone) Avec une commande et une table au même numéro : « je veux annuler l'autre commande » (ASSISTANTE-216) | Marie dit ce qu'elle va annuler, avec le nom et les plats, et attend le oui ; la table reste | |
-| K18 | (Helmi, au téléphone) Avec une table déjà réservée samedi à 21 h, rappeler et en demander une pour dix à la même heure (ASSISTANTE-216) | Marie dit tout de suite que la table existe et propose de la passer à dix ; après le oui, une seule réservation, à dix | |
+| K15 🤖 (étage 1) | Commander, dire oui, puis « ajoutez un tiramisu » (ASSISTANTE-216) | Un nouveau récapitulatif complet ; à l'écran, une seule commande en cours, avec le tiramisu ; l'ancienne est annulée | ✅ 26/12 |
+| K16 🤖 (étage 1) | Réserver une table pour quatre, puis la passer à dix dans le même appel (ASSISTANTE-216) | La même réservation, à dix ; aucun message pris | ✅ 26/12 |
+| K17 | (Helmi, au téléphone) Avec une commande et une table au même numéro : « je veux annuler l'autre commande » (ASSISTANTE-216) | Marie dit ce qu'elle va annuler, avec le nom et les plats, et attend le oui ; la table reste | ✅ 26/12 |
+| K18 | (Helmi, au téléphone) Avec une table déjà réservée samedi à 21 h, rappeler et en demander une pour dix à la même heure (ASSISTANTE-216) | Marie dit tout de suite que la table existe et propose de la passer à dix ; après le oui, une seule réservation, à dix | ✅ 26/12 |
+| K19 🤖 (étage 1) | Avec une boisson à la carte : commander deux pizzas, puis en prendre une quand Marie le demande (ASSISTANTE-217) | « Et comme boisson ? », une seule fois ; la boisson est dans le récapitulatif, le total et la commande | |
+| K20 🤖 (étage 1) | Même appel, répondre « non merci » (ASSISTANTE-217) | Marie passe au nom et n'en reparle pas ; la commande n'a que les pizzas. « N'en reparle pas » se lit dans la conversation du rapport, la machine ne le juge pas | |
 | K5 | Sur la tablette de cuisine : « Activer le son », « Plein écran », puis une nouvelle commande | Le son s'entend depuis le plan de travail ; l'écran reste allumé | |
 
 ## PS. Plan de salle (ASSISTANTE-213)

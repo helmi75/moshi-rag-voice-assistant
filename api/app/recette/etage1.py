@@ -44,7 +44,7 @@ def _etablissement(moteur: str):
         moteur_voix=moteur, notify_email=None)
 
 
-def _regler_les_commandes(tenant_id: int, allumees: bool) -> None:
+def _regler_les_commandes(tenant_id: int, allumees: bool, boissons: bool = False) -> None:
     """La carte d'essai, et une ouverture à toute heure : une commande se retire le jour même,
     et la recette se joue aussi l'après-midi. Éteinte, l'établissement est celui d'avant."""
     from .. import carte, tenants
@@ -54,6 +54,9 @@ def _regler_les_commandes(tenant_id: int, allumees: bool) -> None:
         for nom, prix, categorie, options, disponible in scenarios.CARTE:
             plat = carte.enregistrer(tenant_id, None, nom=nom, prix=prix, categorie=categorie, options=options)
             carte.rendre_disponible(tenant_id, plat, disponible)
+    for plat in carte.lister(tenant_id):
+        if plat["categorie"] == "Boissons":
+            carte.rendre_disponible(tenant_id, plat["id"], boissons)
     tenants.update_tenant(tenant_id, commandes_actives=int(allumees),
                           opening_hours=None if allumees else json.dumps(scenarios.HORAIRES))
 
@@ -138,7 +141,8 @@ async def jouer(depense: float = 0.0, moteurs=MOTEURS, seulement: Optional[set[s
                     ligne.update(etat=verdicts.NON_JOUE, preuve=refus)
                     continue
                 try:
-                    await db.hors_boucle(_regler_les_commandes, tenant.id, scenario.a_emporter)
+                    await db.hors_boucle(_regler_les_commandes, tenant.id, scenario.a_emporter,
+                                         scenario.boissons)
                     rendues = [await voix.replique(texte, scenario.langue) for texte in scenario.repliques]
                     appelant = f"+3361200{MOTEURS.index(moteur)}{rang:03d}"
                     call_sid = f"{calls.PREFIXE_BANC}RECETTE{int(time.time())}{rang}"

@@ -109,6 +109,43 @@ class TestOptionAllumee:
         assert "callback_number" not in a_emporter.section_prompt(pizzeria, carte.lister(pizzeria.id))
 
 
+class TestEtCommeBoisson:
+    """ASSISTANTE-217 : une question, seulement s'il y a de quoi y répondre."""
+
+    def _section(self, tenant):
+        return a_emporter.section_prompt(tenant, a_emporter.carte_du_prompt(tenant), True)
+
+    def test_sans_boisson_a_la_carte_rien_ne_change(self, pizzeria):
+        section = self._section(pizzeria)
+        assert "« Et avec ça ? », une seule fois." in section and "boisson" not in section
+
+    def test_avec_une_boisson_elle_la_propose_une_seule_fois(self, pizzeria):
+        _plat(pizzeria, "Limonade", "3,50", "Boissons")
+        section = self._section(pizzeria)
+        assert "Et comme boisson ?" in section and "une seule fois dans l'appel" in section
+        assert "Limonade 3,50" in section
+        assert len(section.split("prix en euros :")[0]) < 2000
+
+    def test_toutes_epuisees_elle_n_en_parle_pas(self, pizzeria):
+        carte.rendre_disponible(pizzeria.id, _plat(pizzeria, "Limonade", "3,50", "Boissons"), False)
+        assert "Et comme boisson" not in self._section(pizzeria)
+
+    @pytest.mark.parametrize("categorie,oui", [
+        ("Boissons", True), ("BOISSONS FRAÎCHES", True), ("Nos softs", True), ("Rafraîchissements", True),
+        ("Boissons sans alcool", True), ("Drinks", True), ("Boissons alcoolisées", False), ("Vins", False),
+        ("Bières", False), ("Cocktails", False), ("Pizzas", False), ("", False), ("À boire", True),
+        ("Canettes", True), ("Boissons fortes", False), ("Alcoholic drinks", False), ("Vini e bevande", False),
+        ("Bebidas alcohólicas", False), ("Menus avec boisson", False), ("Plats au jus", False)])
+    def test_la_categorie_dit_si_c_est_une_boisson_sans_alcool(self, categorie, oui):
+        assert carte.a_des_boissons([{"nom": "Maison", "categorie": categorie, "disponible": True}]) is oui
+
+    @pytest.mark.parametrize("noms,oui", [
+        (["Bière pression"], False), (["Verre de vin rouge", "Heineken 33 cl"], False),
+        (["Bière sans alcool"], True), (["Verre de vin", "Coca 33 cl"], True), (["Orangina"], True)])
+    def test_dans_boissons_le_nom_du_plat_compte_aussi(self, noms, oui):
+        assert carte.a_des_boissons([{"nom": n, "categorie": "Boissons", "disponible": True} for n in noms]) is oui
+
+
 class TestVerifier:
     def test_total_heure_et_recapitulatif(self, pizzeria):
         rendu = _outil(pizzeria, "check_order", customer_name="Durand", items=DEUX + [
@@ -507,9 +544,13 @@ class TestLaRecetteAutomatique:
         etage1._regler_les_commandes(resto[0].id, True)   # deux scénarios de suite, une carte
         for s in scenarios.COMMANDES:
             if s.commande:
+                etage1._regler_les_commandes(resto[0].id, True, s.boissons)
                 _, total = carte.chiffrer(carte.lister(resto[0].id), [
                     {"plat": p, "quantite": q} for p, q in s.commande["plats"].items()])
                 assert total == s.commande["total"], s.cle
+        for boissons in (True, False):         # en vente pour K19 et K20, jamais pour les autres
+            etage1._regler_les_commandes(resto[0].id, True, boissons)
+            assert carte.a_des_boissons(carte.lister(resto[0].id)) is boissons
         etage1._regler_les_commandes(resto[0].id, False)
         tenant = tenants.get_by_id(resto[0].id)
         assert not tenant.commandes_actives and tenant.opening_hours
