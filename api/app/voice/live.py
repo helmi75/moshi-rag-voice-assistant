@@ -499,6 +499,9 @@ class Appel:
         self.reservations: list = []
         # Où en était l'échange quand le serveur a refusé une table faute d'accord du client.
         self._refus_d_accord: Optional[tuple[int, str]] = None
+        # Les annulations faites, à leur place dans l'échange : un même « oui » n'en vaut
+        # qu'une (ASSISTANTE-216).
+        self._annulations: list[tuple[int, str]] = []
         self.secondes_voix: Optional[float] = None
         self.jetons = {"generations": 0, "jetons_entree": 0, "jetons_cache": 0, "jetons_sortie": 0}
         self.raccroche_par_nous = False
@@ -995,9 +998,11 @@ class Appel:
                 self._refus_d_accord = (len(self.fragments), str(resultat))
                 logger.info(f"[gpt-live] appel {self.call_sid} : {nom} refusé, le client n'a pas "
                             "encore répondu à la question")
+            elif nom.startswith("cancel_") and llm.motif_de_refus(resultat) is None:
+                self._annulations.append((len(self.fragments), str(resultat)))
             try:
                 reference = json.loads(resultat).get("reservation_id")
-                if reference:
+                if reference and nom == "create_reservation":
                     self.reservations.append(reference)
             except (ValueError, TypeError, AttributeError):
                 pass
@@ -1005,11 +1010,13 @@ class Appel:
 
     def _echanges(self) -> list[dict]:
         """L'échange pour `accord.donne`, le dernier refus d'accord à la place où il est tombé."""
-        if self._refus_d_accord is None:
-            return self.transcription()
-        ou, resultat = self._refus_d_accord
-        return [*self.transcription(self.fragments[:ou]), {"role": "tool", "content": resultat},
-                *self.transcription(self.fragments[ou:])]
+        reperes = sorted(self._annulations + ([self._refus_d_accord] if self._refus_d_accord else []),
+                         key=lambda r: r[0])
+        echanges, depuis = [], 0
+        for ou, resultat in reperes:
+            echanges += [*self.transcription(self.fragments[depuis:ou]), {"role": "tool", "content": resultat}]
+            depuis = ou
+        return echanges + self.transcription(self.fragments[depuis:])
 
     def _noter_jetons(self, usage) -> None:
         if not isinstance(usage, dict):

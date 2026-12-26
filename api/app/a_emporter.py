@@ -78,6 +78,9 @@ OUTILS = [
                 "customer_name": {"type": "string", "description": "Nom du client"},
                 "time": {"type": "string", "description": "Heure de retrait rendue par check_order, HH:MM"},
                 "notes": {"type": "string", "description": "Demande sur toute la commande"},
+                "in_addition": {"type": "boolean", "description": (
+                    "Vrai seulement si le client a dit que c'est la commande d'une AUTRE personne, "
+                    "en plus de celle déjà enregistrée pendant cet appel.")},
                 "replaces_order": {"type": "integer", "description": _REMPLACE},
                 "callback_number": {"type": "string", "description": (
                     "Numéro DICTÉ par un appelant masqué : les chiffres. Jamais inventé.")},
@@ -404,15 +407,21 @@ async def _creer(tenant: Tenant, tool_input: dict, caller_number: Optional[str],
             commandes.creer, tenant.id, nom=nom[:80], jour=jour, heure=heure, demandes=demandes,
             telephone=telephone, numero_rappel=rappel, call_id=call_id, total_annonce=total,
             notes=_sur_une_ligne(tool_input.get("notes"))[:300] or None, sans_doublon=True,
-            remplace=ancienne["id"] if ancienne else None)
+            remplace=ancienne["id"] if ancienne else None, en_plus=tool_input.get("in_addition") is True)
     except commandes.Doublon as exc:
         c = exc.commande
+        if not commandes.meme_client(c["customer_name"], nom):
+            return _refus(
+                f"La même commande vient d'être enregistrée pendant cet appel : n° {c['numero']}, au nom de "
+                f"{c['customer_name']}. N'annule rien. Demande : « Je corrige le nom, ou c'est une deuxième "
+                f"commande, pour {nom} ? » Un nom à corriger : rappelle cet outil avec replaces_order "
+                f"{c['numero']}. Une deuxième : avec in_addition.", deja_enregistree=True)
         return _refus(
             f"Une commande est déjà enregistrée pour ce client : n° {c['numero']}, au nom de {c['customer_name']}, "
             f"{_plats_en_clair(c['lignes'])}, {total_en_clair(c['total'])}, prête {_pret(tenant, c['jour'], c['heure'])}. "
             "N'en crée pas une seconde et n'annule rien : dis-lui qu'elle est bien prise. S'il veut la "
             f"changer : rappelle cet outil avec replaces_order {c['numero']}. S'il en veut une en plus : "
-            "prends un message.")
+            "prends un message.", deja_enregistree=True)
     except commandes.NonRemplacable:
         return _refus(_COMMENCEE)
     except commandes.PrixChange:

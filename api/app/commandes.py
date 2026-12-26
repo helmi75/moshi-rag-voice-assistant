@@ -51,7 +51,7 @@ def creer(tenant_id: int, *, nom: str, jour: str, heure: str, demandes: list[dic
           telephone: Optional[str] = None, numero_rappel: Optional[str] = None,
           notes: Optional[str] = None, call_id: Optional[int] = None,
           total_annonce: Optional[int] = None, sans_doublon: bool = False,
-          remplace: Optional[int] = None) -> dict:
+          remplace: Optional[int] = None, en_plus: bool = False) -> dict:
     """Enregistre la commande, chiffrée ici depuis la carte, dans la même transaction : le
     prix ne vient jamais de l'appelant. Lève `carte.Refus`.
 
@@ -73,10 +73,13 @@ def creer(tenant_id: int, *, nom: str, jour: str, heure: str, demandes: list[dic
         if sans_doublon:
             for c in _de_l_appelant(conn, tenant_id, telephone, call_id):
                 # Un autre nom est un autre client, même du même téléphone : l'appel 330 du
-                # 25/12/2026 a pris l'un pour l'autre, et annulé la commande du premier.
-                if (call_id is not None and c["call_id"] == call_id) or (
-                        c["jour"] == jour and c["total"] == total and _plats(c["lignes"]) == _plats(lignes)
-                        and meme_client(c["customer_name"], nom)):
+                # 25/12/2026 a pris l'un pour l'autre, et annulé la commande du premier. Pendant un
+                # même appel, les mêmes plats sous un autre nom peuvent être un nom qu'on corrige :
+                # on demande (`en_plus`).
+                identique = c["jour"] == jour and c["total"] == total and _plats(c["lignes"]) == _plats(lignes)
+                meme_appel = call_id is not None and c["call_id"] == call_id
+                if (meme_client(c["customer_name"], nom) and (identique or meme_appel)) or (
+                        identique and meme_appel and not en_plus):
                     raise Doublon(c)
         # Une commande de 23 h 50 pour 0 h 20 suit la numérotation de la soirée : les deux
         # jours sont ensemble à l'écran, deux « n° 1 » s'y confondraient.

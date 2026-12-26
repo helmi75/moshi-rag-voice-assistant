@@ -86,7 +86,7 @@ session principale (`CLAUDE.md`, « Qui décide quoi »).
 
 | Vue le | Remarque | Suite |
 |---|---|---|
-| 26/12/2026 | Le canal SMS (`llm.respond`) ne transmet pas les échanges à `run_tool` : l'accord avant une réservation ou une annulation n'y est pas vérifié. | Sans effet aujourd'hui (le 05 ne reçoit pas de SMS) ; à faire avant d'ouvrir ce canal. |
+| 26/12/2026 | Le canal SMS (`llm.respond`) et l'outil appelé par la voix temps réel elle-même (`GPT_LIVE_MODELE` rempli, vide par défaut) ne transmettent pas les échanges à `run_tool` : l'accord avant une réservation ou une annulation n'y est pas vérifié. | Sans effet avec les réglages par défaut (le 05 ne reçoit pas de SMS) ; à faire avant d'ouvrir l'un ou l'autre. |
 | 23/12/2026 | Appel 315 : à 21 h 20, le client demande une table pour 21 h ; Marie dit qu'il n'y a plus de créneau ce soir, sans vérifier, alors que les horaires vont jusqu'à 22 h. | À décider : un ticket. |
 | 23/12/2026 | Appel 314 : à qui lui demande son prénom, l'assistante répond qu'elle n'en a pas, alors qu'elle s'appelle Marie. | À décider : un ticket. |
 | 05/12/2026 | Le plafond du prompt passe de 7 500 à 7 750 caractères pour la règle du refus d'enregistrement (ASSISTANTE-202) ; ASSISTANTE-203 tient dedans sans rien retirer. | La prochaine règle se paie par une autre qu'on retire. |

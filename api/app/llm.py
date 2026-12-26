@@ -1052,6 +1052,8 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
             reponse["deja_a_ce_numero"] = [
                 {"reservation_id": r["id"], "customer_name": r["customer_name"], "time": r["time"],
                  "party_size": r["party_size"]} for r in deja]
+            if meme:
+                reponse["deja_enregistree"] = True       # « votre table est bien réservée » est vrai (`annonce`)
             reponse["consigne_deja"] = (_deja_reservee(meme, couverts) if meme else (
                 "Ce numéro a déjà une table ce jour-là à une autre heure. S'il veut la déplacer : "
                 "modify_reservation. S'il en veut une autre : continue."))
@@ -1095,7 +1097,8 @@ async def _outil_du_carnet(carnet, tenant: Tenant, name: str, tool_input: dict,
     if telephone:
         for deja in await _connues(carnet, telephone, jour):
             if _jour(deja["date"]) == jour and _hhmm(deja["time"]) == heure:
-                return _refus(_deja_reservee(deja, tool_input["party_size"]))
+                return json.dumps({"error": _deja_reservee(deja, tool_input["party_size"]),
+                                   "deja_enregistree": True}, ensure_ascii=False)
     notes = tool_input.get("notes")
     if rappel:
         mention = (f"Joignable au {rappel} (numéro donné par l'appelant"

@@ -124,8 +124,8 @@ GARDE_FOUS = [
     GardeFou(
         nom="Annuler : la question doit désigner celle-là, pas une autre",
         fichier="api/app/accord.py",
-        avant='reperes > rival or (refuse and reperes == rival)',
-        apres='reperes >= 0 or (refuse and reperes == rival)',
+        avant='reperes > rival or (reperes == rival and (refuse or not autres))',
+        apres='reperes >= 0 or (reperes == rival and (refuse or not autres))',
         tests=["test_annulation_confirmee.py"],
         k="laquelle or qu_on_a_nommee",
         panne="entre deux commandes du même numéro, la mauvaise serait annulée",
@@ -133,11 +133,20 @@ GARDE_FOUS = [
     GardeFou(
         nom="Annuler : un non garde la table",
         fichier="api/app/accord.py",
-        avant='if bonne_nature and not _refuse_d_annuler(texte) and (',
-        apres='if bonne_nature and (',
+        avant='accorde = designee and _accepte(texte, refuse)',
+        apres='accorde = designee',
         tests=["test_annulation_confirmee.py"],
         k="question_qui_la_nomme",
         panne="« Non, gardez-la » annulerait la table",
+    ),
+    GardeFou(
+        nom="Annuler : un même « oui » ne sert qu'une fois",
+        fichier="api/app/voice/live.py",
+        avant='                self._annulations.append((len(self.fragments), str(resultat)))',
+        apres='                pass  # mutation',
+        tests=["test_annulation_confirmee.py"],
+        k="un_oui_ne_sert",
+        panne="« oui » à l'annulation de samedi annulerait aussi la table de dimanche",
     ),
     GardeFou(
         nom="Remplacer une commande : seulement la sienne",

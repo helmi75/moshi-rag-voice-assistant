@@ -9,7 +9,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app import accord, commandes, llm, reservations, tenants
+from app import accord, annonce, calls, commandes, llm, reservations, tenants
 from app.voice import live
 from test_carte import resto, voisin  # noqa: F401 — fixtures
 from test_commande_vocale import (AUTRE, CLIENT, DEUX, _creer, _dit, _outil, horloge_fixe,  # noqa: F401
@@ -50,12 +50,39 @@ class TestAnnulerUneTable:
         ("Vous voulez annuler la réservation de María del Mar ?", "Comment ?", False),
         ("Vous voulez annuler la commande de María del Mar ?", "Oui", False),
         ("Vous voulez annuler ?", "Oui", False),
+        ("Vous souhaitez annuler votre réservation ?", "Exactement", True),
+        ("C'est noté : on annule la table de samedi. C'est bien ça ?", "Oui", True),
+        ("Votre table, samedi à vingt et une heures. Vous voulez l'annuler ?", "Oui", True),
+        ("Vous confirmez l'annulation de la table de María del Mar ?", "Je confirme", True),
+        ("Vous avez une table samedi, au nom de María del Mar. Vous voulez annuler la commande de Durand ?", "Oui", False),
+        ("Je ne touche pas à votre réservation de samedi. Vous voulez annuler la commande de María del Mar ?", "Oui", False),
+        ("Vous voulez annuler la commande et garder votre table de samedi ?", "Oui", False),
+        ("Vous voulez annuler la table de samedi et garder votre commande ?", "Oui", True),
+        ("María del Mar samedi, Marco dimanche : laquelle de ces tables voulez-vous annuler ?", "Celle de Marco", False),
         ("Votre table de samedi est à vingt et une heures, c'est bien ça ?", "Oui", False)])
     def test_il_faut_une_question_qui_la_nomme_et_une_reponse(self, pizzeria, question, reponse, passe):
         r = _table(pizzeria)
         rendu = self._annuler(pizzeria, r, ("C", "Je veux annuler"), ("A", question), ("C", reponse))
         assert (rendu.get("status") == "cancelled") is passe
         assert bool(reservations.get_reservation(r["id"])["cancelled_at"]) is passe
+
+    @pytest.mark.parametrize("reponse,passe", [
+        ("Oui, annulez-la, mais gardez la commande", True), ("Oui, et gardez ma commande", True),
+        ("Oui, je ne veux pas la garder", True), ("Oui, laissez tomber", True), ("No, that's right", True),
+        ("No, cancel it", True), ("No, cancélela", True), ("No, annullala", True), ("Non c'est bon annulez", True),
+        ("Non, c'est bon.", False), ("Pas celle-là, l'autre", False), ("Attendez…", False), ("No la cancele", False),
+        ("Non, je la garde", False), ("Celle de Marco", False), ("À quelle heure ?", False)])
+    def test_ce_que_vaut_la_reponse(self, pizzeria, reponse, passe):
+        r = _table(pizzeria)
+        rendu = self._annuler(pizzeria, r, ("A", "Vous voulez annuler la réservation de María del Mar ?"), ("C", reponse))
+        assert (rendu.get("status") == "cancelled") is passe
+
+    def test_un_oui_repris_aussitot_ne_vaut_plus(self, pizzeria):
+        r = _table(pizzeria)
+        question = ("A", "Vous voulez annuler la réservation de María del Mar ?")
+        for reprise in ([("C", "Oui"), ("C", "Non attendez, gardez-la !")],
+                        [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Attendez, je la garde")]):
+            assert "error" in self._annuler(pizzeria, r, question, *reprise)
 
     def test_comment_puis_oui_a_la_question_redite(self, pizzeria):
         r = _table(pizzeria)
@@ -77,6 +104,25 @@ class TestAnnulerUneTable:
         suite = [("O", refus), ("A", "Je l'annule, alors ?"), ("C", "Oui")]
         assert "error" in self._annuler(pizzeria, autre, *suite)
         assert self._annuler(pizzeria, r, *suite)["customer_name"] == "María del Mar"
+
+    def test_un_oui_ne_sert_qu_une_fois(self, pizzeria):
+        """La première annulée n'est plus une rivale : le même « oui » emportait la seconde."""
+        samedi, dimanche = _table(pizzeria), _table(pizzeria, jour="2030-03-10")
+
+        class Session:
+            async def send(self, message):
+                pass
+
+        async def derouler():
+            appel = live.Appel(None, Session(), "MZ", "CA", pizzeria, CLIENT, None, "PROMPT")
+            appel.fragments.append({"role": "assistant", "texte": "Vous voulez annuler la table de samedi ?", "debut": 0, "fin": 900})
+            appel.fragments.append({"role": "user", "texte": "Oui.", "debut": 2000, "fin": 2500})
+            return [json.loads(await appel._executer("cancel_reservation", {"reservation_id": r["id"]}, "x"))
+                    for r in (samedi, dimanche)]
+
+        premiere, seconde = asyncio.run(derouler())
+        assert premiere["status"] == "cancelled" and "Rien n'est annulé" in seconde["error"]
+        assert reservations.get_reservation(dimanche["id"])["cancelled_at"] is None
 
     def test_gpt_live_transmet_ce_qui_s_est_dit(self, pizzeria):
         """Le vrai chemin de l'appel : refus, question, « oui », annulation."""
@@ -135,6 +181,16 @@ class TestDeuxClientsUnTelephone:
         assert _creer(pizzeria, customer_name="María del Mar")["status"] == "confirmed"
         assert _creer(pizzeria, customer_name="Marco Ferrero")["status"] == "confirmed"
         assert _actives(pizzeria) == [1, 2]
+
+    def test_pendant_le_meme_appel(self, pizzeria):
+        appel = calls.start_call("CA-deux", pizzeria.id, CLIENT)
+        _creer(pizzeria, call_id=appel, customer_name="María del Mar")
+        assert _creer(pizzeria, call_id=appel, customer_name="Marco Ferrero", items=UNE)["status"] == "confirmed"
+        # Mêmes plats, autre nom : un nom corrigé ou une autre personne ? On demande.
+        doute = _creer(pizzeria, call_id=appel, customer_name="Paul Petit")
+        assert "Je corrige le nom" in doute["error"] and _actives(pizzeria) == [1, 2]
+        assert _creer(pizzeria, call_id=appel, customer_name="Paul Petit", in_addition=True)["status"] == "confirmed"
+        assert _actives(pizzeria) == [1, 2, 3]
 
     @pytest.mark.parametrize("a,b,meme", [
         ("Durand", "Durant", True), ("Marco", "Marco Ferrero", True), ("María del Mar", "maria del mar", True),
@@ -224,6 +280,21 @@ class TestTropTard:
     def test_une_heure_acceptee_au_recapitulatif_tient_encore(self, pizzeria, horloge_fixe):  # noqa: F811
         horloge_fixe(22, 13)
         assert _creer(pizzeria, time="22:30")["status"] == "confirmed"
+
+
+class TestDejaEnregistree:
+    """« Votre commande est bien enregistrée » est vrai quand elle vient d'être relue."""
+
+    def test_le_serveur_ne_dement_pas(self, pizzeria):
+        _table(pizzeria)
+        _creer(pizzeria)
+        for nom, args in (("find_order", {}), ("create_order", {"items": DEUX, "customer_name": "Durand", "time": "19:35"}),
+                          ("check_availability", {"date": SAMEDI, "time": "21:00", "party_size": 5})):
+            assert annonce.expliquee([{"nom": nom, "resultat": json.dumps(_outil(pizzeria, nom, **args))}]), nom
+
+    def test_une_recherche_vide_n_explique_rien(self, pizzeria):
+        rendu = json.dumps(_outil(pizzeria, "find_order"))
+        assert not annonce.expliquee([{"nom": "find_order", "resultat": rendu}])
 
 
 class TestLeMotifEstGarde:

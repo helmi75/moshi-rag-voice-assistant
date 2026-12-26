@@ -221,14 +221,26 @@ def donne(echanges: Optional[list[dict]], demande: dict) -> bool:
 
 _ANNULER = re.compile(r"\b(?:r[eé]?)?annul|\bcancel|\banul|\bsupprim|\bdisdi|\bdisdett", re.IGNORECASE)
 _NATURES = {
-    "reservation": re.compile(r"\b(?:réservation|table|reserva(?:tion)?|mesa|prenotazione|tavolo|booking)\b", re.IGNORECASE),
-    "commande": re.compile(r"\b(?:commande|pedido|ordine|comanda|order)\b", re.IGNORECASE)}
-_DIT_NON = re.compile(r"^(?:(?:ah|euh|oh|mais|alors|bah|ben)\b[ ,]*)*(?:non|no|nope|nan|surtout pas)\b", re.IGNORECASE)
-_DIT_OUI = re.compile(r"\b(?:oui|ouais|yes|yeah|sí|sì|annulez|annule|c'est (?:bien )?(?:ça|cela|bon))(?!\w)", re.IGNORECASE)
+    "reservation": re.compile(r"\b(?:réservations?|tables?|reserva(?:tion)?|mesa|prenotazione|tavolo|booking)\b", re.IGNORECASE),
+    "commande": re.compile(r"\b(?:commandes?|pedido|orden|ordine|ordinazione|comanda|order)\b", re.IGNORECASE)}
+# « Laquelle voulez-vous annuler ? » : la réponse est un choix, pas un accord.
+_LAQUELLE = re.compile(r"\b(?:la|le)quel(?:le)?\b|\bwhich\b|\bcu[aá]l\b|\bquale\b", re.IGNORECASE)
+_COUPURE = re.compile(r"(?<=[.!?])\s+(?=[^\W\da-zà-ÿ]|¿)")
+_BIEN_CA = re.compile(r"d'accord|\bok\b|\bva bene\b|\bde acuerdo\b|\bvale\b", re.IGNORECASE)
+
+# La réponse. Ici, contrairement à `donne`, le sens compte : un « non, c'est bon » pris pour un
+# oui supprime une table. Dans le doute, la question est reposée.
+_DIT_NON = re.compile(r"^(?:(?:ah|euh|oh|mais|alors|bah|ben)\b[ ,]*)*(?:non|no|nope|nan|surtout pas|pas)\b", re.IGNORECASE)
+_DIT_OUI = re.compile(
+    r"\b(?:oui|ouais|yes|yeah|yep|sure|sí|sì|si|claro|vale|certo|esatto|exact(?:ement|o)?|voilà|parfait|absolument|okay|ok"
+    r"|correct|right|please|adelante|volontiers|d'accord|tout à fait|bien sûr|allez-y|go ahead|va bene|por favor|per favore"
+    r"|s'il vous plaît|je confirme|c'est (?:bien )?(?:ça|cela))(?!\w)", re.IGNORECASE)
+_DIT_ANNULER = re.compile(r"\bannul|\bcanc[eé]l|\ban[uú]l|\bthat's (?:right|correct)", re.IGNORECASE)
 _GARDER = re.compile(
-    r"\bn(?:e |')(?:\w+[' ])?annul\w* (?:pas|rien|surtout)|\bpas (?:l'|la |les? )?annul|\bgarde[rz]?\b|\blaisse[rz]?\b"
-    r"|\b(?:don't|do not|not) cancel|\bkeep\b|\bno (?:l[ao] )?(?:cancel|anul)|\bnon (?:l[ao] )?(?:cancell|annull)",
-    re.IGNORECASE)
+    r"\bn(?:e |')(?:\w+[' ])?annul\w*(?:-\w+)? (?:pas|rien|surtout)|\bpas (?:l'|la |les? )?annul"
+    r"|\b(?:gardez?|laissez?)-l(?:a|e|es)\b(?! tomber)|\bje (?:la|le|les) (?:garde|laisse)\b"
+    r"|\b(?:don't|do not|not) cancel|\bkeep (?:it|them|that)\b|\bno (?:l[ao] )?(?:canc[eé]l|an[uú]l)|\bnon (?:l[ao] )?(?:cancell|annull)"
+    r"|\battende[zr]?\b|\bwait\b|\bespere\b|\baspett", re.IGNORECASE)
 
 
 def _signature_annulation(chose: dict) -> str:
@@ -265,41 +277,82 @@ def _reperes(texte: str, chose: dict) -> int:
     return compte + int(jour in {_JOURS_DITS[m] for m in _mots(texte).split() if m in _JOURS_DITS})
 
 
-def _refuse_d_annuler(texte: str) -> bool:
-    return bool(_GARDER.search(texte) or (_DIT_NON.search(texte) and not _DIT_OUI.search(texte)))
+def _accepte(texte: str, refuse: bool) -> bool:
+    if _GARDER.search(texte):
+        return False
+    if _DIT_NON.search(texte):
+        return bool(_DIT_ANNULER.search(texte))
+    # Une réponse qu'on ne reconnaît pas (« celle de Marco ») ne vaut accord qu'à la seconde fois.
+    return "?" not in texte and bool(_DIT_OUI.search(texte) or _DIT_ANNULER.search(texte) or refuse)
+
+
+def _annulation_proposee(propos: str) -> Optional[str]:
+    """La phrase qui demande s'il faut annuler, et elle seule : « Vous avez une table samedi.
+    Vous voulez annuler la commande de Durand ? » ne parle pas d'annuler la table. Quand elle ne
+    dit pas quoi (« Vous voulez l'annuler ? »), avec celle d'avant."""
+    phrases = _COUPURE.split(propos)
+    rang = next((i for i in range(len(phrases) - 1, -1, -1) if _ANNULER.search(phrases[i])), None)
+    if rang is None:
+        return None
+    suite = " ".join(phrases[rang + 1:])
+    if "?" not in phrases[rang] and not ("?" in suite and (_FORMULES.search(suite) or _BIEN_CA.search(suite))):
+        return None
+    phrase = phrases[rang]
+    if _LAQUELLE.search(phrase):
+        return None
+    if rang and not any(n.search(phrase) for n in _NATURES.values()):
+        return f"{phrases[rang - 1]} {phrase}"
+    return phrase
+
+
+def _nature_visee(phrase: str) -> Optional[str]:
+    """Ce qu'on annule : le premier mot « table » ou « commande » après le verbe, sinon le
+    dernier avant (« votre table, je l'annule ? »)."""
+    verbe = _ANNULER.search(phrase).start()
+    trouves = [(m.start(), nature) for nature, motif in _NATURES.items() for m in motif.finditer(phrase)]
+    apres = [x for x in trouves if x[0] > verbe]
+    return min(apres)[1] if apres else max(trouves)[1] if trouves else None
 
 
 def annulation_donnee(echanges: Optional[list[dict]], chose: dict, autres: list[dict]) -> bool:
     """Vrai si une question a proposé d'annuler CETTE table ou CETTE commande, et que le client
-    y a répondu autrement que par un non.
+    a dit oui.
 
     `chose` : `nature`, `ref`, `nom`, `heure`, et `jour` ou `total` et `plats`. `autres` : les
     autres de même nature à ce numéro, que la question ne doit pas désigner aussi bien. Après un
     refus d'ici pour la même chose, une question plus courte suffit (« Je l'annule, alors ? »).
-    `echanges` None : échange illisible, rien n'est vérifié, comme pour `donne`."""
+    Un accord ne sert qu'une fois : une annulation faite le clôt, et un « non, attendez, gardez-la »
+    le reprend. `echanges` None : échange illisible, rien n'est vérifié, comme pour `donne`."""
     if echanges is None:
         return True
-    autre_nature = _NATURES["commande" if chose["nature"] == "reservation" else "reservation"]
-    propos, refuse, a_redire = "", False, False
+    propos, refuse, a_redire, accorde = "", False, False, False
     for tour in echanges:
         texte = _propre(tour.get("content"))
         if tour.get("role") == "tool":
             if est_un_refus(texte):
-                refuse, propos, a_redire = _signature_annulation(chose) in texte, "", False
+                refuse, propos, a_redire, accorde = _signature_annulation(chose) in texte, "", False, False
+            elif _FAITE.search(texte):
+                propos, refuse, a_redire, accorde = "", False, False, False
         elif tour.get("role") == "assistant" and texte:
             propos, a_redire = texte if a_redire else f"{propos} {texte}".strip(), False
         elif tour.get("role") == "user" and texte:
-            annuler = _ANNULER.search(propos)
-            if annuler and "?" in propos[annuler.start():]:
+            phrase = _annulation_proposee(propos)
+            if phrase:
                 if _fait_repeter(texte):
                     a_redire = True      # il n'a pas entendu : la question est à redire
                     continue
-                reperes = _reperes(propos, chose)
-                rival = max((_reperes(propos, a) for a in autres), default=0)
-                bonne_nature = _NATURES[chose["nature"]].search(propos) or not autre_nature.search(propos)
-                if bonne_nature and not _refuse_d_annuler(texte) and (
-                        reperes > rival or (refuse and reperes == rival)):
-                    return True
+                reperes = _reperes(phrase, chose)
+                rival = max((_reperes(phrase, a) for a in autres), default=0)
+                nature = _nature_visee(phrase)
+                designee = (nature == chose["nature"] or (nature is None and refuse)) and (
+                    reperes > rival or (reperes == rival and (refuse or not autres)))
+                accorde = designee and _accepte(texte, refuse)
+            elif _GARDER.search(texte) or (not propos and _DIT_NON.search(texte)):
+                accorde = False          # « Oui. » puis « Non, attendez ! »
             if "?" in propos or not _simple_acquiescement(texte):
                 propos = ""
-    return False
+    return accorde
+
+
+# Le résultat d'une annulation faite, même réencodé.
+_FAITE = re.compile(r'"status\\*": *\\*"cancelled')
