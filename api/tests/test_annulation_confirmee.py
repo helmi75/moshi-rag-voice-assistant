@@ -144,8 +144,8 @@ class TestAnnulerUneTable:
                              ("A", "D'accord. Autre chose ?"), ("C", "Non merci"))["status"] == "cancelled"
 
     def test_un_oui_ne_sert_qu_une_fois(self, pizzeria):
-        """La première annulée n'est plus une rivale : le même « oui » emportait la seconde."""
-        samedi, dimanche = _table(pizzeria), _table(pizzeria, jour="2030-03-10")
+        """La question décrit aussi bien la table suivante : seul l'usage unique la protège."""
+        premiere_table = _table(pizzeria)
 
         class Session:
             async def send(self, message):
@@ -153,14 +153,16 @@ class TestAnnulerUneTable:
 
         async def derouler():
             appel = live.Appel(None, Session(), "MZ", "CA", pizzeria, CLIENT, None, "PROMPT")
-            appel.fragments.append({"role": "assistant", "texte": "Vous voulez annuler la table de samedi ?", "debut": 0, "fin": 900})
+            appel.fragments.append({"role": "assistant", "texte": "Vous voulez annuler votre réservation ?", "debut": 0, "fin": 900})
             appel.fragments.append({"role": "user", "texte": "Oui.", "debut": 2000, "fin": 2500})
-            return [json.loads(await appel._executer("cancel_reservation", {"reservation_id": r["id"]}, "x"))
-                    for r in (samedi, dimanche)]
+            premiere = json.loads(await appel._executer("cancel_reservation", {"reservation_id": premiere_table["id"]}, "x"))
+            autre = _table(pizzeria, jour="2030-03-10")
+            return premiere, autre, json.loads(
+                await appel._executer("cancel_reservation", {"reservation_id": autre["id"]}, "x"))
 
-        premiere, seconde = asyncio.run(derouler())
+        premiere, autre, seconde = asyncio.run(derouler())
         assert premiere["status"] == "cancelled" and "Rien n'est annulé" in seconde["error"]
-        assert reservations.get_reservation(dimanche["id"])["cancelled_at"] is None
+        assert reservations.get_reservation(autre["id"])["cancelled_at"] is None
 
     def test_gpt_live_transmet_ce_qui_s_est_dit(self, pizzeria):
         """Le vrai chemin de l'appel : refus, question, « oui », annulation."""
