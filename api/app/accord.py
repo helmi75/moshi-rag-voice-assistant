@@ -239,12 +239,13 @@ _AUTRE_CHOSE_GARDEE = {
 _LA_CHOSE = {
     "reservation": r"(?:table|réservation|reserva|mesa|booking|reservation|prenotazione|tavolo)",
     "commande": r"(?:commande|pedido|orden|order|ordine|comanda)"}
-_ORDRE = (r"annule[zr]?-l(?:a|e|es)|(?:vous pouvez|tu peux) (?:l'|les )annuler|cancel (?:it|them)|canc[eé]l[ae]l[ao]|an[uú]l[ae]l[ao]"
-          r"|annulla(?:l[ao]|tel[ao])|(?:annulez|annule|cancel|cancele|anule|annulli|annulla)(?: (?:ma|la|cette|mi|my|the|il|el) {chose})?")
+_ORDRE = (r"annule[zr]?-l(?:a|e|es)|(?:vous pouvez|tu peux|je veux|je voudrais|je souhaite|il faut) (?:l'|les |la )?annuler|cancel (?:it|them)|canc[eé]l[ae]l[ao]|an[uú]l[ae]l[ao]"
+          r"|annulla(?:l[ao]|tel[ao])|(?:annulez|annule|cancel|cancele|cancela|anule|anula|(?:l[ao] )?annulli|annulla)(?: (?:ma|la|cette|mi|my|the|il|el) {chose})?")
 _OUI = (r"oui|ouais|yes|yeah|yep|sure|sí|sì|si|claro|vale|certo|esatto|exactement|exacto|exact|voilà|parfait|absolument|okay|ok"
-        r"|correct|adelante|volontiers|d'accord|tout à fait|bien sûr|allez-y|go ahead|va bene|je (?:vous )?(?:le )?confirme"
+        r"|correct|adelante|volontiers|d'accord|tout à fait|bien sûr|allez-y|go ahead|va bene|je (?:vous )?(?:le )?confirme|effectivement|c'est exact|correcto|corretto|confirmo|confermo|eso es|es correcto"
+        r"|è corretto|that's it|i do|i am|i'm sure|please do"
         r"|c'est (?:bien )?(?:ça|cela)|(?:that's|that is) (?:right|correct)|s'il vous plaît|please|por favor|per favore")
-_NEUTRE = (r"merci(?: (?:beaucoup|bien))?|thank you|thanks|gracias|grazie|euh|ah|oh|eh|bah|ben|bon|bien|well|so|mais|et|but|and|pero|y|e|ma"
+_NEUTRE = (r"madame|monsieur|merci(?: (?:beaucoup|bien))?|thank you|thanks|gracias|grazie|euh|ah|oh|eh|bah|ben|bon|bien|well|so|mais|et|but|and|pero|y|e|ma"
            r"|c'est bon|laissez tomber|je (?:ne |n')?(?:la |le )?veux pas la garder|je ne (?:viens|viendrai) (?:plus|pas)"
            r"|on ne (?:vient|viendra) (?:plus|pas)|je ne peux (?:plus|pas) venir")
 _APRES = (r"non merci|no thank you|no thanks|no gracias|no grazie|(?:non )?c'est tout|ce sera tout|rien d'autre|that's all"
@@ -253,7 +254,7 @@ _APRES = (r"non merci|no thank you|no thanks|no gracias|no grazie|(?:non )?c'est
 
 def _faite_de(texte: str, *motifs: str) -> tuple[bool, list[str]]:
     """(la phrase n'est-elle faite que de ces tournures ?, celles du premier motif)."""
-    reste = " ".join(re.sub(r"[.,;:!…]+", " ", texte.casefold()).split())
+    reste = " ".join(re.sub(r"[.,;:!¡…]+|(?<=s'il)-|(?<=vous)-", " ", texte.casefold()).split())
     trouvees = []
     while reste:
         rang, m = next(((i, m) for i, motif in enumerate(motifs)
@@ -348,7 +349,7 @@ def _contredit(phrase: str, chose: dict) -> bool:
         return False
 
 
-_AU_NOM_DE = re.compile(r"\b(?:de|di|del|for|per|para|nome|nombre|nom|under)\s+(?:M\.|Mme\.?|Mr\.?|Mrs\.?)?\s*([A-ZÀ-Þ][\w'-]+)|\bd'([A-ZÀ-Þ][\w'-]+)")
+_AU_NOM_DE = re.compile(r"\b(?:de|di|del|for|per|para|nome|nombre|nom|under|réservation|commande|table|reserva|famille)\s+(?:M\.|Mme\.?|Mr\.?|Mrs\.?)?\s*([A-ZÀ-Þ][\w'-]+)|\bd'([A-ZÀ-Þ][\w'-]+)")
 
 
 def _nomme_un_autre(phrase: str, chose: dict) -> bool:
@@ -358,12 +359,14 @@ def _nomme_un_autre(phrase: str, chose: dict) -> bool:
     def nu(mot: str) -> str:
         return dits.sans_accent(mot.casefold())
     siens = [nu(m) for m in re.findall(r"\w+", str(chose.get("nom") or ""))]
+    # « Marco » ressemble à « Mar » et à « María » (appel 331) : ni les petits mots, ni 0,75.
+    siens = [m for m in siens if len(m) >= 4] or siens
     plats = [nu(m) for plat in chose.get("plats") or [] for m in re.findall(r"\w+", plat)]
     for trouve in _AU_NOM_DE.finditer(phrase):
         mot = trouve.group(1) or trouve.group(2)
         if mot.casefold() in _JOURS_DITS or any(nu(mot)[:4] == p[:4] for p in plats):
             continue
-        if not any(SequenceMatcher(None, nu(mot), s).ratio() >= 0.6 for s in siens):
+        if not any(SequenceMatcher(None, nu(mot), s).ratio() > 0.75 or nu(mot) in nu(str(chose.get("nom"))).split() for s in siens):
             return True
     return False
 

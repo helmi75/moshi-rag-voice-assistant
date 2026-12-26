@@ -60,6 +60,9 @@ class TestAnnulerUneTable:
         ("Vous voulez annuler la table de samedi et garder votre commande ?", "Oui", True),
         ("Vous voulez annuler la table de dimanche à midi, au nom de Paul ?", "Oui", False),
         ("Vous voulez annuler la table de Paul ?", "Oui", False),
+        ("Vous voulez annuler la réservation de Marco ?", "Oui", False),
+        ("Vous voulez annuler la réservation de Marco, samedi à vingt et une heures ?", "Oui", False),
+        ("Vous voulez annuler la réservation Dupont, samedi ?", "Oui", False),
         ("Vous voulez annuler la table de Paul, samedi à vingt et une heures ?", "Oui", False),
         ("Vous voulez annuler la réservation de María, samedi seize mars ?", "Oui", False),
         ("Vous voulez annuler la réservation de Marie, samedi neuf mars à vingt et une heures ?", "Oui", True),
@@ -91,6 +94,9 @@ class TestAnnulerUneTable:
         ("Bien sûr que je viens", False), ("Oui, je voudrais la déplacer", False), ("Oui, un instant", False),
         ("Yes, but keep the table", False), ("No, I won't cancel it", False), ("No, you can't cancel it", False),
         ("Oui, merci beaucoup.", True), ("Oui, oui, allez-y.", True), ("Oui, je ne viens plus", True),
+        ("¡Sí, claro!", True), ("Oui, vous pouvez annuler", True), ("Oui, je veux l'annuler", True),
+        ("Effectivement", True), ("Oui, madame", True), ("Oui, s'il-vous-plaît", True), ("Yes, that's it", True),
+        ("Yes, I do", True), ("Correcto", True), ("Sí, cancela", True), ("Corretto", True), ("Sì, la annulli", True),
         ("Tout à fait", True), ("Oui, annulez la table", True), ("Sí, por favor", True), ("Sì, certo", True)])
     @pytest.mark.parametrize("apres_un_refus", [False, True])
     def test_ce_que_vaut_la_reponse(self, pizzeria, reponse, passe, apres_un_refus):
