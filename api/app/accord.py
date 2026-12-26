@@ -225,22 +225,30 @@ _NATURES = {
     "commande": re.compile(r"\b(?:commandes?|pedido|orden|ordine|ordinazione|comanda|order)\b", re.IGNORECASE)}
 # « Laquelle voulez-vous annuler ? » : la réponse est un choix, pas un accord.
 _LAQUELLE = re.compile(r"\b(?:la|le)quel(?:le)?\b|\bwhich\b|\bcu[aá]l\b|\bquale\b", re.IGNORECASE)
-_COUPURE = re.compile(r"(?<=[.!?])\s+(?=[^\W\da-zà-ÿ]|¿)")
+_COUPURE = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.)(?<!\bM[mr][es]\.)(?<!\b[MS]r\.)(?<!\bSra\.)\s+(?=[^\W\da-zà-ÿ]|¿)")
 _BIEN_CA = re.compile(r"d'accord|\bok\b|\bva bene\b|\bde acuerdo\b|\bvale\b", re.IGNORECASE)
 
-# La réponse. Ici, contrairement à `donne`, le sens compte : un « non, c'est bon » pris pour un
-# oui supprime une table. Dans le doute, la question est reposée.
-_DIT_NON = re.compile(r"^(?:(?:ah|euh|oh|mais|alors|bah|ben)\b[ ,]*)*(?:non|no|nope|nan|surtout pas|pas)\b", re.IGNORECASE)
+# La réponse. Ici, contrairement à `donne`, le sens compte : un « non » pris pour un oui supprime
+# une table. N'est un accord que ce qui COMMENCE par un oui, ou qui ordonne d'annuler « ça »
+# (« annulez-la ») ; tout le reste fait reposer la question.
+_DEBUT = r"^(?:(?:ah|euh|oh|eh|bah|ben|bien|bueno|allora|well|so|mais)\b[ ,.]*)*"
+_DIT_NON = re.compile(_DEBUT + r"(?:non|no|nope|nan|surtout pas|pas|stop)\b", re.IGNORECASE)
 _DIT_OUI = re.compile(
-    r"\b(?:oui|ouais|yes|yeah|yep|sure|sí|sì|si|claro|vale|certo|esatto|exact(?:ement|o)?|voilà|parfait|absolument|okay|ok"
-    r"|correct|right|please|adelante|volontiers|d'accord|tout à fait|bien sûr|allez-y|go ahead|va bene|por favor|per favore"
-    r"|s'il vous plaît|je confirme|c'est (?:bien )?(?:ça|cela))(?!\w)", re.IGNORECASE)
-_DIT_ANNULER = re.compile(r"\bannul|\bcanc[eé]l|\ban[uú]l|\bthat's (?:right|correct)", re.IGNORECASE)
+    _DEBUT + r"(?:oui|ouais|yes|yeah|yep|sure|sí|sì|si|claro|vale|certo|esatto|exact(?:ement|o)?|voilà|parfait|absolument"
+    r"|okay|ok|correct|that's (?:right|correct)|please|adelante|volontiers|d'accord|tout à fait|bien sûr|allez-y|go ahead"
+    r"|va bene|por favor|per favore|s'il vous plaît|je (?:vous )?(?:le )?confirme|c'est (?:bien )?(?:ça|cela))(?!\w)",
+    re.IGNORECASE)
+_ANNULE_CA = re.compile(
+    r"\bannule[zr]?-l(?:a|e|es)\b|\bvous pouvez (?:l'|les )annuler|\b(?:annulez|annule|cancel)(?=[ .!,]*(?:$|s'il|please))"
+    r"|\bcancel it\b|\bcanc[eé]l[ae]l[ao]\b|\ban[uú]l[ae]l[ao]\b|\bannulla(?:l[ao]|tel[ao])\b|\bthat's (?:right|correct)\b",
+    re.IGNORECASE)
 _GARDER = re.compile(
-    r"\bn(?:e |')(?:\w+[' ])?annul\w*(?:-\w+)? (?:pas|rien|surtout)|\bpas (?:l'|la |les? )?annul"
+    r"\bn(?:e |')(?:\w+[' ])*?(?:annul\w*(?:-\w+)? (?:pas|plus|rien|surtout)|(?:pas|plus) (?:\w+[' ])?annul)|\bpas (?:l'|la |les? )?annul"
     r"|\b(?:gardez?|laissez?)-l(?:a|e|es)\b(?! tomber)|\bje (?:la|le|les) (?:garde|laisse)\b"
-    r"|\b(?:don't|do not|not) cancel|\bkeep (?:it|them|that)\b|\bno (?:l[ao] )?(?:canc[eé]l|an[uú]l)|\bnon (?:l[ao] )?(?:cancell|annull)"
-    r"|\battende[zr]?\b|\bwait\b|\bespere\b|\baspett", re.IGNORECASE)
+    r"|\b(?:préfère|préférons|vais|va|allons|veux|voudrais|voulons) (?:bien )?(?:la|le|les) (?:garder|laisser)\b"
+    r"|\b(?:don't|do not|not) (?:want to )?cancel|\bkeep (?:it|them|that)\b|\bno (?:\w+ )?(?:canc[eé]l|an[uú]l)"
+    r"|\bnon (?:\w+ )?(?:cancell|annull)|\battende[zr]?\b|\bwait\b|\bespere\b|\baspett|\bstop\b|\bfinalement\b|\ben fait\b"
+    r"|\bl'autre\b|\bthe other\b|\bl[ao] otr[ao]\b|\bl'altr[ao]\b", re.IGNORECASE)
 
 
 def _signature_annulation(chose: dict) -> str:
@@ -265,7 +273,7 @@ def _reperes(texte: str, chose: dict) -> int:
 
     dit = dits.sans_accent(_mots(texte))
     noms = dits.sans_accent(_mots(str(chose.get("nom") or ""))).split()
-    noms = [m for m in noms if len(m) >= 4] or noms
+    noms = [m for m in noms if len(m) >= 3 and m not in ("del", "des", "van", "von", "della")] or noms
     compte = int(any(f" {m} " in f" {dit} " for m in noms)) + int(dits.heure_dite(texte, chose["heure"]))
     if chose["nature"] == "commande":
         return (compte + int(dits.nombre_dit(texte, chose["total"]))
@@ -277,13 +285,43 @@ def _reperes(texte: str, chose: dict) -> int:
     return compte + int(jour in {_JOURS_DITS[m] for m in _mots(texte).split() if m in _JOURS_DITS})
 
 
-def _accepte(texte: str, refuse: bool) -> bool:
-    if _GARDER.search(texte):
+def _accepte(texte: str, nature: str) -> bool:
+    if "?" in texte or _GARDER.search(texte):
         return False
+    # « Oui, annulez la commande » en réponse à une question sur la table.
+    verbe = _ANNULER.search(texte)
+    if verbe:
+        ordre = re.split(r"[,;.!]|\b(?:mais|et|but|and|pero|ma)\b", texte[verbe.start():])[0]
+        if any(motif.search(ordre) for quoi, motif in _NATURES.items() if quoi != nature):
+            return False
     if _DIT_NON.search(texte):
-        return bool(_DIT_ANNULER.search(texte))
-    # Une réponse qu'on ne reconnaît pas (« celle de Marco ») ne vaut accord qu'à la seconde fois.
-    return "?" not in texte and bool(_DIT_OUI.search(texte) or _DIT_ANNULER.search(texte) or refuse)
+        return bool(_ANNULE_CA.search(texte))
+    oui = _DIT_OUI.search(texte)
+    if oui:
+        return not re.search(r"\b(?:non|no|not)\b", texte[oui.end():], re.IGNORECASE)
+    return bool(_ANNULE_CA.search(texte))
+
+
+def _contredit(phrase: str, chose: dict) -> bool:
+    """La question donne-t-elle une AUTRE heure, un autre jour ou un autre montant ?"""
+    from .llm import _JOURS_DITS, _mots
+
+    if dits.heures(phrase) and not dits.heure_dite(phrase, chose["heure"]):
+        return True
+    if chose["nature"] == "commande":
+        return bool(dits.montants(phrase)) and not dits.total_dit(phrase, chose["total"])
+    # Le nom du client n'est pas un jour (« Domingo »).
+    noms = _mots(str(chose.get("nom") or "")).split()
+    jours = {_JOURS_DITS[m] for m in _mots(phrase).split() if m in _JOURS_DITS and m not in noms}
+    try:
+        return bool(jours) and datetime.strptime(str(chose.get("jour")), "%Y-%m-%d").weekday() not in jours
+    except ValueError:
+        return False
+
+
+def _nomme_quelqu_un(phrase: str) -> bool:
+    """« … la table de Paul ? » : un mot à majuscule après le premier."""
+    return bool(re.search(r"(?<=[\w,'] )[A-ZÀ-Þ]\w+", phrase))
 
 
 def _annulation_proposee(propos: str) -> Optional[str]:
@@ -345,9 +383,11 @@ def annulation_donnee(echanges: Optional[list[dict]], chose: dict, autres: list[
                 rival = max((_reperes(phrase, a) for a in autres), default=0)
                 nature = _nature_visee(phrase)
                 designee = (nature == chose["nature"] or (nature is None and refuse)) and (
-                    reperes > rival or (reperes == rival and (refuse or not autres)))
-                accorde = designee and _accepte(texte, refuse)
-            elif _GARDER.search(texte) or (not propos and _DIT_NON.search(texte)):
+                    reperes > rival or (reperes == rival and (refuse or not autres))) and not (
+                    _contredit(phrase, chose) or (not reperes and _nomme_quelqu_un(phrase)))
+                if designee:             # une question sur autre chose ne reprend pas cet accord
+                    accorde = _accepte(texte, chose["nature"])
+            elif _GARDER.search(texte) or ("?" not in propos and _DIT_NON.search(texte)):
                 accorde = False          # « Oui. » puis « Non, attendez ! »
             if "?" in propos or not _simple_acquiescement(texte):
                 propos = ""

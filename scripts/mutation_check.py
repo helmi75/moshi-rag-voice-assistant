@@ -133,8 +133,8 @@ GARDE_FOUS = [
     GardeFou(
         nom="Annuler : un non garde la table",
         fichier="api/app/accord.py",
-        avant='accorde = designee and _accepte(texte, refuse)',
-        apres='accorde = designee',
+        avant='accorde = _accepte(texte, chose["nature"])',
+        apres='accorde = True',
         tests=["test_annulation_confirmee.py"],
         k="question_qui_la_nomme",
         panne="« Non, gardez-la » annulerait la table",

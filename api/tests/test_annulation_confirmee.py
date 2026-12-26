@@ -58,6 +58,11 @@ class TestAnnulerUneTable:
         ("Je ne touche pas à votre réservation de samedi. Vous voulez annuler la commande de María del Mar ?", "Oui", False),
         ("Vous voulez annuler la commande et garder votre table de samedi ?", "Oui", False),
         ("Vous voulez annuler la table de samedi et garder votre commande ?", "Oui", True),
+        ("Vous voulez annuler la table de dimanche à midi, au nom de Paul ?", "Oui", False),
+        ("Vous voulez annuler la table de Paul ?", "Oui", False),
+        ("Vous voulez annuler la table de María del Mar, dimanche ?", "Oui", False),
+        ("Vous voulez annuler la table de Mme. Del Mar pour cinq personnes ?", "Oui", True),
+        ("You want to cancel the table for five on Saturday at nine p.m.?", "Yes", True),
         ("María del Mar samedi, Marco dimanche : laquelle de ces tables voulez-vous annuler ?", "Celle de Marco", False),
         ("Votre table de samedi est à vingt et une heures, c'est bien ça ?", "Oui", False)])
     def test_il_faut_une_question_qui_la_nomme_et_une_reponse(self, pizzeria, question, reponse, passe):
@@ -71,17 +76,28 @@ class TestAnnulerUneTable:
         ("Oui, je ne veux pas la garder", True), ("Oui, laissez tomber", True), ("No, that's right", True),
         ("No, cancel it", True), ("No, cancélela", True), ("No, annullala", True), ("Non c'est bon annulez", True),
         ("Non, c'est bon.", False), ("Pas celle-là, l'autre", False), ("Attendez…", False), ("No la cancele", False),
-        ("Non, je la garde", False), ("Celle de Marco", False), ("À quelle heure ?", False)])
-    def test_ce_que_vaut_la_reponse(self, pizzeria, reponse, passe):
+        ("Non, je la garde", False), ("Celle de Marco", False), ("À quelle heure ?", False),
+        # Relecture du 26/12/2026 : tout « non » qui contenait « annuler » valait un oui.
+        ("Non, annulez la commande", False), ("Non, annulez l'autre", False), ("Oui, annulez la commande", False),
+        ("Non, je ne veux plus annuler", False), ("No, I don't want to cancel", False), ("No quiero cancelar", False),
+        ("Non voglio annullare", False), ("Oui, enfin non, la commande", False), ("Un instant, s'il vous plaît", False),
+        ("Je ne sais pas si je viens", False), ("Je préfère la garder", False), ("On va la garder finalement", False),
+        ("Finalement on vient", False), ("Annulez-la", True), ("Vous pouvez l'annuler", True), ("S'il vous plaît", True),
+        ("Tout à fait", True), ("Oui, annulez la table", True), ("Sí, por favor", True), ("Sì, certo", True)])
+    @pytest.mark.parametrize("apres_un_refus", [False, True])
+    def test_ce_que_vaut_la_reponse(self, pizzeria, reponse, passe, apres_un_refus):
         r = _table(pizzeria)
-        rendu = self._annuler(pizzeria, r, ("A", "Vous voulez annuler la réservation de María del Mar ?"), ("C", reponse))
+        debut = [("O", json.dumps(self._annuler(pizzeria, r)))] if apres_un_refus else []
+        rendu = self._annuler(pizzeria, r, *debut, ("A", "Vous voulez annuler la réservation de María del Mar ?"), ("C", reponse))
         assert (rendu.get("status") == "cancelled") is passe
 
     def test_un_oui_repris_aussitot_ne_vaut_plus(self, pizzeria):
         r = _table(pizzeria)
         question = ("A", "Vous voulez annuler la réservation de María del Mar ?")
         for reprise in ([("C", "Oui"), ("C", "Non attendez, gardez-la !")],
-                        [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Attendez, je la garde")]):
+                        [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Attendez, je la garde")],
+                        [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Non, finalement non.")],
+                        [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Non, stop !")]):
             assert "error" in self._annuler(pizzeria, r, question, *reprise)
 
     def test_comment_puis_oui_a_la_question_redite(self, pizzeria):
@@ -104,6 +120,11 @@ class TestAnnulerUneTable:
         suite = [("O", refus), ("A", "Je l'annule, alors ?"), ("C", "Oui")]
         assert "error" in self._annuler(pizzeria, autre, *suite)
         assert self._annuler(pizzeria, r, *suite)["customer_name"] == "María del Mar"
+
+    def test_non_merci_a_autre_chose_ne_reprend_rien(self, pizzeria):
+        r = _table(pizzeria)
+        assert self._annuler(pizzeria, r, ("A", "Vous voulez annuler la réservation de María del Mar ?"), ("C", "Oui"),
+                             ("A", "D'accord. Autre chose ?"), ("C", "Non merci"))["status"] == "cancelled"
 
     def test_un_oui_ne_sert_qu_une_fois(self, pizzeria):
         """La première annulée n'est plus une rivale : le même « oui » emportait la seconde."""
@@ -153,11 +174,28 @@ class TestAnnulerUneCommande:
         rendu = _outil(pizzeria, "cancel_order", order_number=1, echanges=oui)
         assert rendu["status"] == "cancelled" and rendu["items"][0]["quantity"] == 2
         assert [c["order_number"] for c in rendu["restent"]] == [2] and _actives(pizzeria) == [2]
+        autre = _dit(("A", "Vous voulez annuler la commande de Marco, vingt-trois euros ?"), ("C", "Oui"))
+        assert "error" in _outil(pizzeria, "cancel_order", echanges=autre)
 
     def test_sans_question_rien_n_est_annule(self, pizzeria):
         _creer(pizzeria)
         rendu = _outil(pizzeria, "cancel_order", echanges=_dit(("C", "Je veux annuler ma commande")))
         assert "deux Margherita, vingt-trois euros" in rendu["error"] and _actives(pizzeria) == [1]
+
+
+class TestLaQuestionDuServeur:
+    """Celle que le refus fait dire doit suffire, sinon le client tourne en rond."""
+
+    @pytest.mark.parametrize("heure", ["12:30", "19:00", "20:15", "21:00"])
+    def test_redite_telle_quelle_puis_oui(self, pizzeria, heure):
+        r = _table(pizzeria, heure=heure)
+        _table(pizzeria, jour="2030-03-10", heure=heure)
+        _creer(pizzeria, time="20:30")
+        _creer(pizzeria, items=UNE)
+        for nom, args in (("cancel_reservation", {"reservation_id": r["id"]}), ("cancel_order", {"order_number": 1})):
+            motif = _outil(pizzeria, nom, echanges=[], **args)["error"]
+            question = motif.split("cette seule question : « ")[1].split(" » Tu")[0]
+            assert _outil(pizzeria, nom, echanges=_dit(("A", question), ("C", "Oui")), **args)["status"] == "cancelled"
 
 
 class TestRetrouver:
