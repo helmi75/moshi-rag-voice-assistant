@@ -73,6 +73,16 @@ def _rendu(resultat) -> Optional[dict]:
     return rendu if isinstance(rendu, dict) and not rendu.get("error") else None
 
 
+def _deja_enregistree(resultat) -> bool:
+    """Le serveur a refusé, ou vérifié, en constatant que la table ou la commande existait déjà :
+    dire au client qu'elle est bien enregistrée est vrai (ASSISTANTE-216)."""
+    try:
+        rendu = json.loads(resultat) if isinstance(resultat, str) else resultat
+    except ValueError:
+        return False
+    return isinstance(rendu, dict) and rendu.get("deja_enregistree") is True
+
+
 def ecritures(outils_appeles) -> list[str]:
     """Les outils qui ont réellement écrit, dans l'ordre : de quoi dire au client ce qui
     est fait quand le modèle, lui, n'a pas rendu sa phrase."""
@@ -95,10 +105,13 @@ def _etat(outils_appeles) -> tuple[bool, int]:
         if not isinstance(outil, dict):
             continue
         nom, rendu = outil.get("nom"), _rendu(outil.get("resultat"))
-        if rendu is None:
+        if _deja_enregistree(outil.get("resultat")):
+            faite, annulee = True, False
+        elif rendu is None:
             if nom == "create_order" and annulee:
                 faite, depuis = False, int(outil.get("tour") or 0)
-        elif nom in _ECRIVENT or (nom == _RETROUVE and rendu.get("reservations")):
+        elif nom in _ECRIVENT or (nom == _RETROUVE and rendu.get("reservations")) or (
+                nom == "find_order" and rendu.get("commandes")):
             faite, annulee = True, nom == "cancel_order"
     return faite, depuis
 

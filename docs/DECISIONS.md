@@ -20,6 +20,7 @@ session principale (`CLAUDE.md`, « Qui décide quoi »).
 
 | Date | Décision | Pourquoi | Source |
 |---|---|---|---|
+| 26/12/2026 | **Rien ne s'annule sans que le client ait répondu à une question qui nomme la table ou la commande** (ASSISTANTE-216). Passer une table de deux à dix au même numéro se fait au téléphone, sans message à l'équipe. Deux noms sur un même téléphone : rare, mais protégé. | Appels d'essai 330, 331 et 333 du 25/12. | Helmi, session principale |
 | 25/12/2026 | **Marie parle aussi espagnol et italien**, avec « brise », sur GPT-Live seulement (ASSISTANTE-215). La chaîne de secours reste en français et en anglais. | Accent validé par Helmi à l'écoute (`local/essai-gpt-live/langues-2026-12-25/`). | Session principale, demande de Helmi |
 | 24/12/2026 | **Plan de salle** : le restaurateur dessine ses étages, sa terrasse et ses tables, et voit chaque réservation dessus. 3D fixe vue de biais, avec une vue à plat ; table attribuée toute seule, modifiable ; durée réglable, 2 heures au départ ; **sans table qui convient, Marie accepte quand même** et la réservation est « à placer ». | La salle n'existait pas dans le logiciel. La 3D est calculée par l'appareil du restaurant, pas par le serveur. Faire refuser Marie attend qu'un vrai plan ait servi. | Helmi, pop-ups et plan validé, session principale |
 | 23/12/2026 | Commandes à emporter **allumées sur Le Bouchon Doré** seulement, avec une petite carte d'essai. | Essais au téléphone. | Helmi, session principale |
@@ -85,6 +86,7 @@ session principale (`CLAUDE.md`, « Qui décide quoi »).
 
 | Vue le | Remarque | Suite |
 |---|---|---|
+| 26/12/2026 | Le canal SMS (`llm.respond`) et l'outil appelé par la voix temps réel elle-même (`GPT_LIVE_MODELE` rempli, vide par défaut) ne transmettent pas les échanges à `run_tool` : l'accord avant une réservation ou une annulation n'y est pas vérifié. | Sans effet avec les réglages par défaut (le 05 ne reçoit pas de SMS) ; à faire avant d'ouvrir l'un ou l'autre. |
 | 23/12/2026 | Appel 315 : à 21 h 20, le client demande une table pour 21 h ; Marie dit qu'il n'y a plus de créneau ce soir, sans vérifier, alors que les horaires vont jusqu'à 22 h. | À décider : un ticket. |
 | 23/12/2026 | Appel 314 : à qui lui demande son prénom, l'assistante répond qu'elle n'en a pas, alors qu'elle s'appelle Marie. | À décider : un ticket. |
 | 05/12/2026 | Le plafond du prompt passe de 7 500 à 7 750 caractères pour la règle du refus d'enregistrement (ASSISTANTE-202) ; ASSISTANTE-203 tient dedans sans rien retirer. | La prochaine règle se paie par une autre qu'on retire. |

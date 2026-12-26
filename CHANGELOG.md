@@ -7,6 +7,27 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Annuler et changer sans se tromper (26/12/2026, ASSISTANTE-216)
+
+Neuf appels d'essai du 25/12/2026 : une commande, puis une table, annulées à tort.
+
+### Corrigé
+- **Aucune annulation sans accord** : le serveur refuse d'annuler une table ou une commande tant
+  que le client n'a pas répondu à une question qui la nomme. « Annulez l'autre commande » n'annule
+  plus une table. S'il y en a plusieurs, la question doit dire laquelle.
+- Deux noms différents sur le même téléphone sont deux commandes, plus un doublon.
+- Un client qui a déjà une table à cette heure l'apprend dès la vérification, et Marie lui propose
+  de la modifier (de quatre à dix, par exemple) au lieu de prendre un message.
+- À la fin d'un service, Marie dit qu'il est trop tard pour préparer, plus que le restaurant est
+  fermé ; et on ne lui propose plus une heure que la vérification suivante refuserait.
+
+### Ajouté
+- Marie relit une commande en cours (`find_order` : plats, cuissons, prix, heure).
+- Changer une commande la remplace d'un coup (`replaces_order`) : si la nouvelle est refusée,
+  l'ancienne reste. L'e-mail d'annulation dit par quelle commande elle est remplacée.
+- Le motif de chaque refus d'outil est gardé au journal de l'appel (`refus`), et son début, sans
+  nom, dans les journaux du conteneur.
+
 ## Non publiée — Marie parle aussi espagnol et italien (25/12/2026, ASSISTANTE-215)
 
 ### Ajouté

@@ -183,6 +183,8 @@ def sujet_et_corps(evenement: str, tenant, donnees: dict) -> tuple[str, str]:
                  f"{c.get('customer_name')}, retrait {_heure(c.get('heure'))}")
         corps = [f"Une commande à emporter vient d'être {'prise' if faite else 'annulée'} au "
                  f"téléphone pour {nom_resto}.", ""]
+        if donnees.get("remplacee_par"):
+            corps += [f"Le client l'a changée : elle est remplacée par la n° {donnees['remplacee_par']}.", ""]
         corps += _commande_lignes(c)
     elif evenement == "message_pris":
         sujet = f"Rappel promis — {donnees.get('subject') or 'message pris au téléphone'}"

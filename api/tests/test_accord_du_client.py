@@ -143,7 +143,7 @@ class TestLesDeuxMoteurs:
         appel = live.Appel.__new__(live.Appel)
         appel.fragments, appel.tenant, appel.caller_number, appel.call_id = [], resto, APPELANT, None
         appel.outils_appeles, appel.reservations, appel._refus_d_accord = [], [], None
-        appel.call_sid = "CA-accord"
+        appel.call_sid, appel._annulations = "CA-accord", []
 
         def entendre(tours):
             for t in tours:

@@ -7,7 +7,9 @@ la carte : changer la carte demain ne doit pas réécrire ce qu'un client a acce
 `jour` et `heure` disent le retrait, à l'heure du restaurant ; `created_at` et les heures
 d'étape sont en UTC, comme partout.
 """
+import unicodedata
 from datetime import datetime, timedelta
+from difflib import SequenceMatcher
 from typing import Optional
 
 from . import carte, db, horloge
@@ -20,9 +22,13 @@ STATUTS = (NOUVELLE, EN_PREPARATION, TERMINEE)
 class Doublon(Exception):
     """Cet appel, ou ce numéro avec les mêmes plats, a déjà une commande en cours."""
 
-    def __init__(self, numero: int):
-        super().__init__(f"commande n° {numero} déjà enregistrée")
-        self.numero = numero
+    def __init__(self, commande: dict):
+        super().__init__(f"commande n° {commande['numero']} déjà enregistrée")
+        self.commande = commande
+
+
+class NonRemplacable(Exception):
+    """La commande à remplacer n'est plus en cours, ou la cuisine l'a commencée."""
 
 
 class PrixChange(Exception):
@@ -44,23 +50,37 @@ def _avec_lignes(conn, commandes: list[dict]) -> list[dict]:
 def creer(tenant_id: int, *, nom: str, jour: str, heure: str, demandes: list[dict],
           telephone: Optional[str] = None, numero_rappel: Optional[str] = None,
           notes: Optional[str] = None, call_id: Optional[int] = None,
-          total_annonce: Optional[int] = None, sans_doublon: bool = False) -> dict:
+          total_annonce: Optional[int] = None, sans_doublon: bool = False,
+          remplace: Optional[int] = None, en_plus: bool = False) -> dict:
     """Enregistre la commande, chiffrée ici depuis la carte, dans la même transaction : le
     prix ne vient jamais de l'appelant. Lève `carte.Refus`.
 
     `numero` : le numéro du jour, court, celui qu'on crie en cuisine. `total_annonce` : ce que
-    le client a accepté ; un autre total lève `PrixChange`. `sans_doublon` : lève `Doublon`."""
+    le client a accepté ; un autre total lève `PrixChange`. `sans_doublon` : lève `Doublon`. `remplace` : l'identifiant
+    de la commande que celle-ci remplace, annulée dans la même transaction ; annuler d'abord et
+    recréer ensuite laissait le client sans rien si la seconde était refusée (ASSISTANTE-216)."""
     with db.get_conn() as conn:
         # Verrou dès la lecture : deux appels au même instant auraient le même numéro.
         conn.execute("BEGIN IMMEDIATE")
         lignes, total = carte.chiffrer(carte._articles(conn, tenant_id), demandes)
         if total_annonce is not None and total != total_annonce:
             raise PrixChange
+        if remplace is not None and conn.execute(
+                "UPDATE commandes SET cancelled_at = ? WHERE id = ? AND tenant_id = ? AND statut = ? "
+                "AND cancelled_at IS NULL AND (customer_phone = ? OR call_id = ?)",
+                (horloge.utc_iso(), remplace, tenant_id, NOUVELLE, telephone, call_id)).rowcount != 1:
+            raise NonRemplacable
         if sans_doublon:
             for c in _de_l_appelant(conn, tenant_id, telephone, call_id):
-                if (call_id is not None and c["call_id"] == call_id) or (
-                        c["jour"] == jour and c["total"] == total and _plats(c["lignes"]) == _plats(lignes)):
-                    raise Doublon(c["numero"])
+                # Un autre nom est un autre client, même du même téléphone : l'appel 330 du
+                # 25/12/2026 a pris l'un pour l'autre, et annulé la commande du premier. Pendant un
+                # même appel, les mêmes plats sous un autre nom peuvent être un nom qu'on corrige :
+                # on demande (`en_plus`).
+                identique = c["jour"] == jour and c["total"] == total and _plats(c["lignes"]) == _plats(lignes)
+                meme_appel = call_id is not None and c["call_id"] == call_id
+                if (meme_client(c["customer_name"], nom) and (identique or meme_appel)) or (
+                        identique and meme_appel and not en_plus):
+                    raise Doublon(c)
         # Une commande de 23 h 50 pour 0 h 20 suit la numérotation de la soirée : les deux
         # jours sont ensemble à l'écran, deux « n° 1 » s'y confondraient.
         numero = conn.execute(
@@ -78,6 +98,18 @@ def creer(tenant_id: int, *, nom: str, jour: str, heure: str, demandes: list[dic
             [(commande_id, ligne["nom"], ligne["quantite"], ligne["prix"], ligne["options"],
               ligne["note"]) for ligne in lignes])
         return _lire(conn, tenant_id, commande_id)
+
+
+def meme_client(a: Optional[str], b: Optional[str]) -> bool:
+    """Le même nom, à une erreur d'écoute près (« Durand », « Durant »), ou l'un des deux
+    donné en entier (« Marco », « Marco Ferrero »)."""
+    def mots(nom) -> list[str]:
+        nu = unicodedata.normalize("NFD", str(nom or "").casefold())
+        return "".join(c if c.isalnum() else " " for c in nu if not unicodedata.combining(c)).split()
+    x, y = mots(a), mots(b)
+    if not x or not y:
+        return False
+    return set(x) <= set(y) or set(y) <= set(x) or SequenceMatcher(None, " ".join(x), " ".join(y)).ratio() >= 0.75
 
 
 def _plats(lignes: list[dict]) -> list[tuple]:
