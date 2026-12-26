@@ -60,6 +60,9 @@ class TestAnnulerUneTable:
         ("Vous voulez annuler la table de samedi et garder votre commande ?", "Oui", True),
         ("Vous voulez annuler la table de dimanche à midi, au nom de Paul ?", "Oui", False),
         ("Vous voulez annuler la table de Paul ?", "Oui", False),
+        ("Vous voulez annuler la table de Paul, samedi à vingt et une heures ?", "Oui", False),
+        ("Vous voulez annuler la réservation de María, samedi seize mars ?", "Oui", False),
+        ("Vous voulez annuler la réservation de Marie, samedi neuf mars à vingt et une heures ?", "Oui", True),
         ("Vous voulez annuler la table de María del Mar, dimanche ?", "Oui", False),
         ("Vous voulez annuler la table de Mme. Del Mar pour cinq personnes ?", "Oui", True),
         ("You want to cancel the table for five on Saturday at nine p.m.?", "Yes", True),
@@ -83,6 +86,11 @@ class TestAnnulerUneTable:
         ("Non voglio annullare", False), ("Oui, enfin non, la commande", False), ("Un instant, s'il vous plaît", False),
         ("Je ne sais pas si je viens", False), ("Je préfère la garder", False), ("On va la garder finalement", False),
         ("Finalement on vient", False), ("Annulez-la", True), ("Vous pouvez l'annuler", True), ("S'il vous plaît", True),
+        ("Oui, la commande", False), ("Oui, celle de dimanche", False), ("Oui, mais pas celle-là", False),
+        ("Oui, gardez la table", False), ("Ok, ne touchez pas à la table", False), ("Si, je viens", False),
+        ("Bien sûr que je viens", False), ("Oui, je voudrais la déplacer", False), ("Oui, un instant", False),
+        ("Yes, but keep the table", False), ("No, I won't cancel it", False), ("No, you can't cancel it", False),
+        ("Oui, merci beaucoup.", True), ("Oui, oui, allez-y.", True), ("Oui, je ne viens plus", True),
         ("Tout à fait", True), ("Oui, annulez la table", True), ("Sí, por favor", True), ("Sì, certo", True)])
     @pytest.mark.parametrize("apres_un_refus", [False, True])
     def test_ce_que_vaut_la_reponse(self, pizzeria, reponse, passe, apres_un_refus):
@@ -97,7 +105,10 @@ class TestAnnulerUneTable:
         for reprise in ([("C", "Oui"), ("C", "Non attendez, gardez-la !")],
                         [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Attendez, je la garde")],
                         [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Non, finalement non.")],
-                        [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Non, stop !")]):
+                        [("C", "Oui"), ("A", "Je m'en occupe."), ("C", "Non, stop !")],
+                        [("C", "Oui"), ("A", "Et la commande, je l'annule aussi ?"), ("C", "Attendez, gardez tout, je viens")],
+                        [("C", "Oui"), ("A", "Et la commande, je l'annule aussi ?"), ("C", "Non, seulement la commande")],
+                        [("C", "Oui"), ("A", "Autre chose ?"), ("C", "Non, je viens quand même")]):
             assert "error" in self._annuler(pizzeria, r, question, *reprise)
 
     def test_comment_puis_oui_a_la_question_redite(self, pizzeria):
