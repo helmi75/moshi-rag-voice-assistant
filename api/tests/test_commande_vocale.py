@@ -146,6 +146,71 @@ class TestEtCommeBoisson:
         assert carte.a_des_boissons([{"nom": n, "categorie": "Boissons", "disponible": True} for n in noms]) is oui
 
 
+class TestFermeAvantDeNoter:
+    """Appel 343, dimanche 27/12/2026 : burger, cuisson, boisson et nom notés, puis « fermé »."""
+
+    DIMANCHE_FERME = {"semaine": {j: [] if j == "dimanche" else [["12:00", "14:30"], ["19:00", "22:30"]]
+                                  for j in horloge.JOURS}, "fermetures": []}
+
+    def _section(self, tenant, horaires=None):
+        if horaires is not None:
+            tenant = tenants.update_tenant(tenant.id, opening_hours=json.dumps(horaires))
+        return a_emporter.section_prompt(tenant, a_emporter.carte_du_prompt(tenant))
+
+    def test_jour_ferme_elle_le_dit_avant_tout_et_ne_note_rien(self, pizzeria, horloge_fixe):
+        horloge_fixe(17, 7, jour=3)                     # dimanche 3 mars 2030
+        section = self._section(pizzeria, self.DIMANCHE_FERME)
+        assert "FERMÉ aujourd'hui" in section and "lundi 4 mars 2030 à midi" in section
+        assert "Ne demande ni plat" in section and "Note les plats" not in section
+        assert "Margherita 11,50" in section            # « vous avez quoi ? » garde sa réponse
+
+    def test_une_fermeture_exceptionnelle_aussi(self, pizzeria, horloge_fixe):
+        horloge_fixe(10, 0, jour=5)
+        section = self._section(pizzeria, self.DIMANCHE_FERME | {"fermetures": ["2030-03-05/2030-03-10"]})
+        assert "FERMÉ aujourd'hui" in section and "lundi 11 mars 2030 à midi" in section
+
+    @pytest.mark.parametrize("heure,minute,dit", [
+        (22, 20, "trop tard pour préparer"), (23, 30, "service est terminé")])
+    def test_apres_le_dernier_retrait_elle_donne_le_prochain(self, pizzeria, horloge_fixe, heure, minute, dit):
+        horloge_fixe(heure, minute)
+        section = self._section(pizzeria)
+        assert dit in section and "mercredi 6 mars 2030 à midi" in section and "Note les plats" not in section
+        assert "FERMÉ" not in section
+
+    @pytest.mark.parametrize("heure,minute", [(16, 0), (14, 20)])
+    def test_ouvert_plus_tard_elle_annonce_l_heure_puis_commande(self, pizzeria, horloge_fixe, heure, minute):
+        horloge_fixe(heure, minute)
+        section = self._section(pizzeria)
+        assert "AUCUN retrait avant dix-neuf heures aujourd'hui" in section and "1. Note les plats" in section
+
+    def test_service_en_cours_ou_horaires_inconnus_rien_ne_change(self, pizzeria, horloge_fixe):
+        ouvert = self._section(pizzeria)
+        assert "AUCUN" not in ouvert and "1. Note les plats" in ouvert
+        horloge_fixe(4, 0)
+        assert self._section(tenants.update_tenant(pizzeria.id, opening_hours=None)) == ouvert
+
+    @pytest.mark.parametrize("nuit", [False, True])
+    def test_le_prompt_et_l_outil_disent_la_meme_chose(self, pizzeria, horloge_fixe, nuit):
+        """Un prompt plus strict que le serveur refuserait des ventes ; plus souple, il
+        ramènerait l'appel 343. Toutes les vingt minutes, du samedi au lundi."""
+        horaires = json.loads(json.dumps(self.DIMANCHE_FERME))
+        if nuit:
+            horaires["semaine"]["samedi"] = [["19:00", "01:00"]]
+        tenant = tenants.update_tenant(pizzeria.id, opening_hours=json.dumps(horaires))
+        for jour in (2, 3, 4):
+            for n in range(72):
+                horloge_fixe(n // 3, n % 3 * 20, jour=jour)
+                essais = [_outil(tenant, "check_order", items=DEUX, customer_name="Durand", **t)
+                          for t in ({}, {"time": "12:00"}, {"time": "19:00"})]
+                assert a_emporter._retrait_possible(tenant)[1] is any("error" not in e for e in essais), (jour, n)
+
+    def test_le_restaurant_d_essai_ferme_l_est_vraiment(self, resto):  # noqa: F811
+        from app.recette import etage1
+
+        etage1._regler_les_commandes(resto[0].id, True, False, True)
+        assert "FERMÉ aujourd'hui" in self._section(tenants.get_by_id(resto[0].id))
+
+
 class TestVerifier:
     def test_total_heure_et_recapitulatif(self, pizzeria):
         rendu = _outil(pizzeria, "check_order", customer_name="Durand", items=DEUX + [

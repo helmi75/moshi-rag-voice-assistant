@@ -212,6 +212,15 @@ GARDE_FOUS = [
         panne="une commande arriverait chez un restaurant qui n'a pas d'écran",
     ),
     GardeFou(
+        nom="Commande au téléphone : la fermeture se dit avant de noter un plat",
+        fichier="api/app/a_emporter.py",
+        avant='    if not possible:\n',
+        apres='    if False and not possible:\n',
+        tests=["test_commande_vocale.py"],
+        k="jour_ferme_elle_le_dit",
+        panne="appel 343 : le client dicte toute sa commande, puis apprend que c'est fermé",
+    ),
+    GardeFou(
         nom="Commande au téléphone : la suspension vaut pour l'appel en cours",
         fichier="api/app/a_emporter.py",
         avant='    tenant = await db.hors_boucle(fiches.get_by_id, tenant.id) or tenant\n',

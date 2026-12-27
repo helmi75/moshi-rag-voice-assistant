@@ -7,6 +7,14 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Fermé : le dire avant de noter la commande (27/12/2026, ASSISTANTE-218)
+
+### Corrigé
+- Un jour de fermeture, ou quand il est trop tard, Marie le dit dès que le client parle de
+  commander, avec le prochain retrait possible. Avant, elle notait les plats, la boisson et le nom,
+  puis annonçait que c'était fermé (appel 343).
+- Entre deux services, elle annonce la première heure de retrait avant de noter les plats.
+
 ## Non publiée — « Et comme boisson ? » (26/12/2026, ASSISTANTE-217)
 
 ### Ajouté

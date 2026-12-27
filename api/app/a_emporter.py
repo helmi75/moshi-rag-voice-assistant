@@ -14,7 +14,7 @@ from typing import Optional
 
 from loguru import logger
 
-from . import accord, carte, commandes, db, disponibilite, notifications, tenants as fiches
+from . import accord, carte, commandes, db, disponibilite, horloge, notifications, tenants as fiches
 from .dits import en_lettres
 from .tenants import Tenant
 
@@ -129,6 +129,43 @@ def _plat_en_texte(article: dict) -> str:
     return texte + ("" if article["disponible"] else " (ÉPUISÉ)")
 
 
+def _au_plus_tot(tenant: Tenant, instant: datetime) -> datetime:
+    """La première heure que la cuisine peut tenir, à cinq minutes rondes."""
+    pret = instant + timedelta(minutes=tenant.commandes_delai_min)
+    return pret + timedelta(minutes=-pret.minute % 5)
+
+
+def _retrait_possible(tenant: Tenant) -> tuple[str, bool]:
+    """(ce que le prompt dit de l'heure, vrai si un retrait est possible aujourd'hui).
+
+    Appel 343, dimanche 27/12/2026 : le plat, la cuisson, la boisson et le nom notés, puis « le
+    restaurant est fermé aujourd'hui ». Les horaires étaient pourtant dans le prompt : ce qui se
+    déduit s'oublie. Le serveur le calcule donc au décroché, et l'écrit en tête."""
+    from .llm import maintenant
+
+    horaires, instant = disponibilite.charger(tenant.opening_hours), maintenant()
+    if not disponibilite.est_configure(horaires):
+        return "", True
+    au_plus_tot = _au_plus_tot(tenant, instant)
+    premier = disponibilite.prochaine_ouverture(horaires, au_plus_tot)
+    if premier == au_plus_tot:
+        return "", True
+    if premier and premier.date() == instant.date():
+        return (f"""AUCUN retrait avant {_heure_en_clair(f"{premier:%H:%M}")} aujourd'hui. Dès qu'il parle de commander, dis-le et
+demande si cela lui va, AVANT de noter un plat.
+""", True)
+    if disponibilite.ouvert_a(horaires, instant):
+        raison = "Il est trop tard pour préparer une commande avant la fermeture (ne dis pas « fermé »)"
+    elif disponibilite.ferme_le(horaires, instant.date()):
+        raison = "Le restaurant est FERMÉ aujourd'hui"
+    else:
+        raison = "Le service est terminé pour aujourd'hui"
+    suite = (f"Prochain retrait possible : {horloge.en_toutes_lettres(premier.date())} à "
+             f"{_heure_en_clair(f'{premier:%H:%M}')}, en rappelant ce jour-là." if premier
+             else "Aucune date de réouverture connue : ne l'invente pas.")
+    return f"{raison}. {suite}", False
+
+
 def section_prompt(tenant: Tenant, articles: Optional[list[dict]], numero_masque: bool = False) -> str:
     if articles is None:
         return ""
@@ -140,6 +177,18 @@ Aucune commande n'est prise en ce moment. Dis-le simplement et propose un messag
 """
     lignes = "\n".join(f"{c['nom']} : " + " ; ".join(_plat_en_texte(a) for a in c["articles"])
                        for c in carte.par_categorie(articles))
+    quand, possible = _retrait_possible(tenant)
+    if not possible:
+        return f"""# Commande à emporter — AUCUNE aujourd'hui
+{quand}
+Dès qu'il parle de commander, ta PREMIÈRE phrase le dit, avec le prochain retrait possible.
+Ne demande ni plat, ni cuisson, ni boisson, ni nom, et n'appelle pas check_order. Il veut
+qu'on le rappelle : take_message.
+Commande déjà enregistrée (relire, annuler) : find_order d'abord, et ne redis QUE ce qu'il rend.
+Carte, seulement pour répondre à une question, prix en euros :
+{lignes}
+
+"""
     masque = "\n   Numéro masqué : demande un numéro où le joindre, pour callback_number." if numero_masque else ""
     # Une question à la place de l'autre, pas en plus : l'appel ne s'allonge pas (ASSISTANTE-217).
     relance = "« Et avec ça ? », une seule fois."
@@ -148,7 +197,7 @@ Aucune commande n'est prise en ce moment. Dis-le simplement et propose un messag
    sinon « Et avec ça ? ». UNE seule de ces questions, une seule fois dans l'appel, et
    aucune s'il a dit « c'est tout ». Il n'en veut pas : passe au nom, n'en reparle plus."""
     return f"""# Commande à emporter — dans l'ordre
-Tu prends AUSSI les commandes à emporter, à retirer AUJOURD'HUI, payées sur place. Aucun
+{quand}Tu prends AUSSI les commandes à emporter, à retirer AUJOURD'HUI, payées sur place. Aucun
 nombre de personnes à demander.
 1. Note les plats de la carte ci-dessous, leur nombre et leurs options. Un choix
    OBLIGATOIRE manque : demande-le. Quand il a fini : {relance}
@@ -242,8 +291,7 @@ def _heure_de_retrait(tenant: Tenant, demandee, tolerance: int) -> tuple[str, st
     from .llm import _creneau_refuse, _hhmm, maintenant
 
     instant = maintenant()
-    au_plus_tot = instant + timedelta(minutes=tenant.commandes_delai_min)
-    au_plus_tot += timedelta(minutes=-au_plus_tot.minute % 5)
+    au_plus_tot = _au_plus_tot(tenant, instant)
     creneau = au_plus_tot
     if str(demandee or "").strip():
         try:
