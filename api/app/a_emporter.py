@@ -159,7 +159,7 @@ demande si cela lui va, AVANT de noter un plat.
     elif disponibilite.ferme_le(horaires, instant.date()):
         raison = "Le restaurant est FERMÉ aujourd'hui"
     else:
-        raison = "Le service est terminé pour aujourd'hui"
+        raison = "Plus aucun retrait n'est possible aujourd'hui"
     suite = (f"Prochain retrait possible : {horloge.en_toutes_lettres(premier.date())} à "
              f"{_heure_en_clair(f'{premier:%H:%M}')}, en rappelant ce jour-là." if premier
              else "Aucune date de réouverture connue : ne l'invente pas.")
@@ -185,6 +185,7 @@ Dès qu'il parle de commander, ta PREMIÈRE phrase le dit, avec le prochain retr
 Ne demande ni plat, ni cuisson, ni boisson, ni nom, et n'appelle pas check_order. Il veut
 qu'on le rappelle : take_message.
 Commande déjà enregistrée (relire, annuler) : find_order d'abord, et ne redis QUE ce qu'il rend.
+La changer, une livraison, un paiement au téléphone : tu ne fais pas, prends un message.
 Carte, seulement pour répondre à une question, prix en euros :
 {lignes}
 

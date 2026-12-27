@@ -170,7 +170,7 @@ class TestFermeAvantDeNoter:
         assert "FERMÉ aujourd'hui" in section and "lundi 11 mars 2030 à midi" in section
 
     @pytest.mark.parametrize("heure,minute,dit", [
-        (22, 20, "trop tard pour préparer"), (23, 30, "service est terminé")])
+        (22, 20, "trop tard pour préparer"), (23, 30, "Plus aucun retrait")])
     def test_apres_le_dernier_retrait_elle_donne_le_prochain(self, pizzeria, horloge_fixe, heure, minute, dit):
         horloge_fixe(heure, minute)
         section = self._section(pizzeria)
@@ -182,6 +182,17 @@ class TestFermeAvantDeNoter:
         horloge_fixe(heure, minute)
         section = self._section(pizzeria)
         assert "AUCUN retrait avant dix-neuf heures aujourd'hui" in section and "1. Note les plats" in section
+
+    def test_avant_l_ouverture_un_delai_trop_long_n_est_pas_un_service_termine(self, pizzeria, horloge_fixe):
+        horloge_fixe(11, 30)
+        tenant = tenants.update_tenant(pizzeria.id, commandes_delai_min=180)
+        section = self._section(tenant, {"semaine": {j: [["12:00", "14:00"]] for j in horloge.JOURS}, "fermetures": []})
+        assert "Plus aucun retrait n'est possible aujourd'hui" in section and "terminé" not in section
+
+    def test_la_voix_a_le_droit_de_dire_l_heure_sans_deleguer(self, pizzeria):
+        """Ses consignes lui interdisaient une heure que la délégation n'avait pas rendue."""
+        voix = live.configuration(pizzeria, "PROMPT")["instructions"]
+        assert "dis-le aussitôt, sans déléguer" in voix
 
     def test_service_en_cours_ou_horaires_inconnus_rien_ne_change(self, pizzeria, horloge_fixe):
         ouvert = self._section(pizzeria)
