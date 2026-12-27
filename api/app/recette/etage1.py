@@ -44,10 +44,11 @@ def _etablissement(moteur: str):
         moteur_voix=moteur, notify_email=None)
 
 
-def _regler_les_commandes(tenant_id: int, allumees: bool, boissons: bool = False) -> None:
+def _regler_les_commandes(tenant_id: int, allumees: bool, boissons: bool = False,
+                          ferme: bool = False) -> None:
     """La carte d'essai, et une ouverture à toute heure : une commande se retire le jour même,
     et la recette se joue aussi l'après-midi. Éteinte, l'établissement est celui d'avant."""
-    from .. import carte, tenants
+    from .. import carte, horloge, tenants
     from . import scenarios
 
     if allumees and not carte.compter(tenant_id):
@@ -57,8 +58,14 @@ def _regler_les_commandes(tenant_id: int, allumees: bool, boissons: bool = False
     for plat in carte.lister(tenant_id):
         if plat["categorie"] == "Boissons":
             carte.rendre_disponible(tenant_id, plat["id"], boissons)
+    horaires = None if allumees else scenarios.HORAIRES
+    if ferme:
+        rang = horloge.aujourd_hui().weekday()      # demain aussi : la recette peut passer minuit
+        fermes = {horloge.JOURS[rang], horloge.JOURS[(rang + 1) % 7]}
+        horaires = {"semaine": {j: [] if j in fermes else [["12:00", "22:30"]] for j in horloge.JOURS},
+                    "fermetures": []}
     tenants.update_tenant(tenant_id, commandes_actives=int(allumees),
-                          opening_hours=None if allumees else json.dumps(scenarios.HORAIRES))
+                          opening_hours=json.dumps(horaires) if horaires else None)
 
 
 async def _appel(scenario, repliques: list[bytes], call_sid: str, appelant: str) -> list[int]:
@@ -142,7 +149,7 @@ async def jouer(depense: float = 0.0, moteurs=MOTEURS, seulement: Optional[set[s
                     continue
                 try:
                     await db.hors_boucle(_regler_les_commandes, tenant.id, scenario.a_emporter,
-                                         scenario.boissons)
+                                         scenario.boissons, scenario.ferme)
                     rendues = [await voix.replique(texte, scenario.langue) for texte in scenario.repliques]
                     appelant = f"+3361200{MOTEURS.index(moteur)}{rang:03d}"
                     call_sid = f"{calls.PREFIXE_BANC}RECETTE{int(time.time())}{rang}"

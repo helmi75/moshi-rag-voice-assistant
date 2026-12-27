@@ -127,6 +127,25 @@ def ouvert_a(horaires: Optional[dict], instant: datetime) -> bool:
     return _ouvert(horaires, jour, instant.time().replace(second=0, microsecond=0, tzinfo=None))
 
 
+def prochaine_ouverture(horaires: Optional[dict], instant: datetime) -> Optional[datetime]:
+    """`instant` s'il tombe pendant un service, sinon le début du prochain, fermetures
+    exceptionnelles sautées. None sans horaires renseignés, ou si rien n'ouvre sous un an."""
+    if not est_configure(horaires):
+        return None
+    if ouvert_a(horaires, instant):
+        return instant
+    for n in range(366):
+        jour = instant.date() + timedelta(days=n)
+        if _ferme_exceptionnellement(horaires, jour):
+            continue
+        debuts = sorted(datetime.combine(jour, d, tzinfo=instant.tzinfo)
+                        for d, _ in horaires["semaine"][JOURS[jour.weekday()]])
+        suivant = next((d for d in debuts if d > instant), None)
+        if suivant:
+            return suivant
+    return None
+
+
 def debut_de_service(horaires: Optional[dict], creneau: datetime) -> bool:
     """Cette heure est-elle celle où un service commence, ce jour-là ?"""
     if horaires is None or _ferme_exceptionnellement(horaires, creneau.date()):

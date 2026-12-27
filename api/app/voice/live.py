@@ -336,8 +336,9 @@ suite. ») : l'assistante vient de la dire, elle la redirait.
 # Ajoutées seulement si l'établissement prend des commandes à emporter (ASSISTANTE-210).
 _COMMANDES_VOIX = """Une commande à emporter se délègue aussi : la vérifier, l'enregistrer, la relire,
 la changer, l'annuler. « Commande » n'est jamais une table : précise-le en déléguant. Ne dis
-jamais un prix de plat, un total ou une heure de retrait que la délégation n'a pas rendu ou
-que la carte ne porte pas. Son récapitulatif se dit en entier, avec le total et l'heure.
+jamais un prix de plat, un total ou une heure de retrait que ni la délégation, ni la carte, ni
+la section « Commande à emporter » ne donnent. Fermé ou pas de retrait avant telle heure : cette
+section le sait déjà, dis-le aussitôt, sans déléguer. Son récapitulatif se dit en entier, avec le total et l'heure.
 S'il te le fait répéter (« comment ? », « pardon ? », « allô ? »), redis-le EN ENTIER, plats,
 total, nom et heure, plus lentement : c'est l'exception, ne le résume pas en « tout est bon ? ».
 """

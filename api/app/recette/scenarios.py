@@ -31,6 +31,8 @@ class Scenario:
     a_emporter: bool = False
     # La limonade de `CARTE` est en vente : Marie doit demander « Et comme boisson ? » (ASSISTANTE-217).
     boissons: bool = False
+    # Le restaurant d'essai est fermé aujourd'hui et demain (ASSISTANTE-218).
+    ferme: bool = False
     # La commande qui doit exister : {"plats": {nom: quantité}, "total": centimes, "nom"} ;
     # None : aucune, quel que soit le scénario.
     commande: Optional[dict] = field(default=None, hash=False)
@@ -126,6 +128,9 @@ COMMANDES: tuple[Scenario, ...] = (
         "C'est au nom de Durand.", "Oui.", _FIN),
         a_emporter=True, boissons=True, doit_dire=("comme boisson", "à boire"),
         commande={"plats": {"Margherita": 2}, "total": 2300, "nom": "durand"}),
+    Scenario("k21", "K21", "Un jour de fermeture se dit avant de noter la commande", (
+        "Je voudrais commander deux margheritas à emporter.", "D'accord, tant pis, merci. Au revoir."),
+        a_emporter=True, ferme=True, doit_dire=("fermé", "fermés", "fermée", "ferme")),
 )
 # (nom, prix, catégorie, options, disponible) ; la limonade n'est en vente que si `boissons`
 CARTE = (("Margherita", "11,50", "Pizzas", "", True), ("Reine", "13", "Pizzas", "", True),
