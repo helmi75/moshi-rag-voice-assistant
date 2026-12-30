@@ -8,7 +8,8 @@ sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 image="system-images;android-34;google_apis;x86_64"   # cette image contient Chrome
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 
-(yes 2>/dev/null || true) | "$sdk/sdkmanager" --install emulator "$image" > /dev/null
+# Aucune licence n'est acceptée ici : si l'une manque sur la machine, on échoue.
+"$sdk/sdkmanager" --install emulator "$image" < /dev/null | tail -3
 echo no | "$sdk/avdmanager" create avd -n essai -k "$image" -d pixel_6 --force > /dev/null
 emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$captures/emulateur.log" 2>&1 &
 trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
