@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app import rappel, rgpd, tenants
+from app import llm, rappel, rgpd, tenants
 from app.voice import greeting, live, personnages
 
 
@@ -61,7 +61,7 @@ def test_la_description_de_la_voix_ouvre_les_consignes_et_l_accent_les_ferme(ten
     sa description manquait, et l'accent se perdait au milieu des règles."""
     avec_commandes = replace(tenant, personnage=qui.cle, commandes_actives=True)
     for etablissement in (replace(tenant, personnage=qui.cle), avec_commandes):
-        session = live.configuration(etablissement, "Tu es l'assistante téléphonique de « X ».")
+        session = live.configuration(etablissement, llm.build_system_prompt(etablissement))
         consignes = session["instructions"]
         assert session["audio"]["output"]["voice"] == {"id": qui.voix_id}
         assert consignes.startswith(qui.ouverture) and "Voice: Accent: extremely strong" in qui.ouverture
@@ -89,7 +89,8 @@ def test_tomas_se_presente_au_masculin_et_informe_autant(tomas, monkeypatch, enr
     assert dit == "¡Hola, buenas! " + rgpd.accueil(tomas).replace("l'assistante vocale", "l'assistant vocal")
 
 
-@pytest.mark.parametrize("accueil", ["Holà, Le Test.", "¡Hola! Le Test.", "Hola buenas, Le Test.", "Le Test."])
+@pytest.mark.parametrize("accueil", ["Holà, Le Test.", "¡Hola! Le Test.", "Hola buenas, Le Test.", "Le Test.",
+                                     "Hola, buenas noches, Le Test.", "¡Hola, buenas tardes! Le Test."])
 def test_une_voix_cubaine_ouvre_en_espagnol_une_seule_fois(tomas, accueil):
     """Les premiers mots posent l'accent : « Bonjour » d'abord, et la voix parle comme un Français."""
     dit = live.accueil(replace(tomas, greeting=accueil))
@@ -102,6 +103,7 @@ def test_marie_ne_dit_pas_hola(tenant):
 
 def test_un_restaurant_qui_s_appelle_holanda_garde_son_nom(tomas):
     assert "Holanda" in live.accueil(replace(tomas, greeting="Holanda, bonjour."))
+    assert "Hola Tapas" in live.accueil(replace(tomas, greeting="Hola Tapas, bonjour."))
 
 
 def test_la_voix_de_secours_reste_au_feminin(tomas):

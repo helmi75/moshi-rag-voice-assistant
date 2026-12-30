@@ -48,7 +48,7 @@ def _etat_accueil(tenant) -> dict:
     chemin = greeting_mod.cached_greeting_path(tenant)
     en_direct = live.actif(tenant)
     return {
-        # Servi par la voix-à-voix : l'accueil est DIT au décroché par Marie ou Tomás
+        # Servi par la voix-à-voix : l'accueil est DIT au décroché par Marie ou une voix cubaine
         # (ASSISTANTE-220). L'aperçu pré-rendu et le catalogue Mistral sont ceux de la
         # chaîne classique : les montrer ferait écouter et choisir une voix que le client
         # n'entend pas (ASSISTANTE-133).
@@ -104,7 +104,7 @@ async def voice_update(
     # personne ne l'ait voulu. Hors catalogue -> on ne touche pas au réglage existant.
     chosen = voices.get((voice or "").strip())
     if live.actif(tenant):
-        # La page propose Marie ou Tomás à cet établissement, pas le catalogue Mistral : un
+        # La page propose Marie ou une voix cubaine à cet établissement, pas le catalogue Mistral : un
         # formulaire bricolé n'y choisit pas non plus.
         chosen = None
         if personnages.get(personnage) is not None:

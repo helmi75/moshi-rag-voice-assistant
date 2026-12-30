@@ -73,7 +73,7 @@ class Tenant:
     # secours) ou « classique » (Deepgram, Gemini, voix Mistral). Réglé par le super-admin
     # seulement ; c'est voice/live.py:moteur qui tranche. None = aucun choix enregistré.
     moteur_voix: Optional[str] = None
-    # Qui parle sur la voix-à-voix : « marie » ou « tomas », choisi par le restaurateur
+    # Qui parle sur la voix-à-voix : une clé de `personnages.CATALOGUE`, choisie par le restaurateur
     # (voice/personnages.py). None = Marie.
     personnage: Optional[str] = None
     # SMS de confirmation au client (app/sms.py) : éteint par défaut, allumé par le
