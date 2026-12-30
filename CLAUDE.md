@@ -194,6 +194,7 @@ Twilio ─▶ POST /twilio/voice (signé) ─▶ TwiML <Connect><Stream>, puis <
 - Voix : `voxtral_tts.py` (Mistral, catalogue dans `voices.py`), seule voix depuis le
   retrait de Moshi et de son GPU Modal (ASSISTANTE-103) : une voix enregistrée qui n'est
   plus au catalogue est servie par la voix par défaut, sans clé Mistral la vigie rend la ligne.
+  Sur GPT-Live, le restaurateur choisit Marie ou Tomás : `voice/personnages.py`.
 - Région : Twilio traite un appel aux États-Unis (`us1`) ou en Irlande (`ie1`), et chaque
   région a son jeton et son API. Tout appel à l'API Twilio passe par `twilio_region.py`
   (`hote`, `identifiants`), jamais par `api.twilio.com` écrit en dur ; la signature

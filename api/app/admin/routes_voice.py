@@ -1,5 +1,6 @@
 """Config voix par tenant : accueil (re-rendu auto), aperçu WAV, musique d'attente."""
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -9,7 +10,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from .. import db, taches, tenants
 from ..users import User
 from ..voice import greeting as greeting_mod
-from ..voice import live
+from ..voice import live, personnages
 from ..voice import voices
 from . import deps, presenters
 
@@ -45,15 +46,16 @@ def _etat_accueil(tenant) -> dict:
     from .. import rgpd
 
     chemin = greeting_mod.cached_greeting_path(tenant)
+    en_direct = live.actif(tenant)
     return {
-        # Servi par la voix-à-voix : l'accueil est DIT par l'assistante au décroché, et
-        # sa voix est celle par défaut du moteur. L'aperçu pré-rendu et le catalogue sont
-        # ceux de la chaîne classique : les montrer ferait écouter et choisir une voix
-        # que le client n'entend pas (ASSISTANTE-133, décision de Helmi du 09/10/2026).
-        "voix_par_defaut_seule": live.actif(tenant),
+        # Servi par la voix-à-voix : l'accueil est DIT au décroché par Marie ou Tomás
+        # (ASSISTANTE-220). L'aperçu pré-rendu et le catalogue Mistral sont ceux de la
+        # chaîne classique : les montrer ferait écouter et choisir une voix que le client
+        # n'entend pas (ASSISTANTE-133).
+        "voix_directe": en_direct,
         "greeting_ready": chemin is not None,
         "greeting_version": chemin.stem if chemin is not None else "",
-        "texte_prononce": rgpd.accueil(tenant),
+        "texte_prononce": live.accueil(tenant) if en_direct else rgpd.accueil(tenant),
     }
 
 
@@ -67,6 +69,12 @@ def _page(request: Request, tenant, error: Optional[str] = None, status_code: in
             "voxtral_disponible": voices.voxtral_disponible(),
             "voice_id": voices.resolve(tenant),
             **_etat_accueil(tenant),
+            "personnages": personnages.CATALOGUE,
+            "personnage": personnages.de(tenant),
+            # Un accueil qui dit un autre prénom que la voix : on le signale, on n'y touche pas.
+            "autre_prenom": next((p.nom for p in personnages.CATALOGUE
+                                  if p is not personnages.de(tenant)
+                                  and re.search(rf"\b(?:{'|'.join(p.graphies)})\b", tenant.greeting or "", re.IGNORECASE)), None),
             "error": error,
         },
         status_code=status_code,
@@ -80,6 +88,7 @@ async def voice_update(
     user: User = Depends(deps.current_user),
     greeting: Optional[str] = Form(None),
     voice: Optional[str] = Form(None),
+    personnage: Optional[str] = Form(None),
 ):
     """Enregistre l'accueil et/ou la voix. Les deux cartes de l'écran postent ici,
     chacune avec son seul champ : un champ absent n'écrase pas le réglage en place."""
@@ -95,9 +104,11 @@ async def voice_update(
     # personne ne l'ait voulu. Hors catalogue -> on ne touche pas au réglage existant.
     chosen = voices.get((voice or "").strip())
     if live.actif(tenant):
-        # La page ne propose pas de choix à cet établissement : un formulaire bricolé
-        # n'en fait pas un non plus.
+        # La page propose Marie ou Tomás à cet établissement, pas le catalogue Mistral : un
+        # formulaire bricolé n'y choisit pas non plus.
         chosen = None
+        if personnages.get(personnage) is not None:
+            fields["personnage"] = personnages.get(personnage).cle
     if chosen is not None and chosen.fournisseur == voices.VOXTRAL \
             and not voices.voxtral_disponible():
         # Voix Mistral sans clé : l'appel retomberait sur la voix de secours sans que

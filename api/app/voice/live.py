@@ -45,7 +45,7 @@ from websockets.asyncio.client import connect as _connexion
 
 from .. import a_emporter, accord, annonce, db, llm, rgpd
 from ..tenants import Tenant
-from . import ulaw
+from . import personnages, ulaw
 
 URL = "wss://api.openai.com/v1/live/sessions"
 # gpt-live-1 est déprécié et s'arrête le 01/06/2027 ; OpenAI renvoie vers gpt-live-1.1, même
@@ -205,12 +205,16 @@ def _echec_de(motif: str) -> dict:
             "le": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
-def mettre_a_l_ecart(motif: str, tenant_id: Optional[int] = None) -> None:
+def mettre_a_l_ecart(motif: str, tenant_id: Optional[int] = None, voix_creee: bool = False) -> None:
     """GPT-Live vient d'échouer : la chaîne classique sert les appels qui suivent. Avec
-    `tenant_id`, ceux de cet établissement seulement — sauf si un autre l'est déjà."""
+    `tenant_id`, ceux de cet établissement seulement — sauf si un autre l'est déjà.
+    `voix_creee` : la session demandait une voix à nous (Tomás). Supprimée chez OpenAI, elle
+    serait refusée à tous ceux qui l'ont choisie, sans que Marie soit en cause : ces refus ne
+    comptent jamais pour un défaut commun (ASSISTANTE-220)."""
     if tenant_id is not None:
-        ailleurs = any(_frais(e) for autre, e in _echecs_propres.items() if autre != tenant_id)
-        _echecs_propres[tenant_id] = _echec_de(motif)
+        ailleurs = not voix_creee and any(
+            _frais(e) and not e["voix_creee"] for autre, e in _echecs_propres.items() if autre != tenant_id)
+        _echecs_propres[tenant_id] = {**_echec_de(motif), "voix_creee": voix_creee}
         if not ailleurs:
             logger.warning(f"[gpt-live] établissement {tenant_id} mis à l'écart "
                            f"{MISE_A_L_ECART_SECONDES:.0f} s ({motif}) : la chaîne classique sert ses appels")
@@ -254,7 +258,15 @@ def reinitialiser() -> None:
 
 
 def voix() -> str:
+    """La voix du parc, celle de Marie."""
     return os.getenv("GPT_LIVE_VOIX", "").strip() or "marin"
+
+
+def voix_de(tenant: Optional[Tenant]) -> str | dict:
+    """La voix de cet établissement, au format de la session : un nom pour une voix du
+    catalogue d'OpenAI, un identifiant pour une voix que nous avons créée."""
+    identifiant = personnages.de(tenant).voix_id
+    return {"id": identifiant} if identifiant else voix()
 
 
 def modele_openai() -> str:
@@ -281,9 +293,7 @@ _CONSIGNES_VOIX = """
 
 # Comment tu travailles
 Quand on te donne l'accueil à dire, dis-le MOT POUR MOT, puis écoute.
-Tu parles un français de France, standard et naturel, comme une Parisienne dont c'est la
-langue maternelle : aucun accent étranger, aucune intonation anglophone. Débit posé.
-Après une question, tais-toi et laisse au client le temps de répondre. « Euh », « pour le
+<<accent>>Après une question, tais-toi et laisse au client le temps de répondre. « Euh », « pour le
 nom… », une phrase inachevée, une lettre seule : il cherche, il n'a pas fini. Tant qu'il se
 tait ou qu'il cherche, ne dis RIEN, pas même « je vous écoute », « prenez votre temps » ou
 « à quel nom ? » : relance une seule fois par question, et seulement après un long silence
@@ -308,8 +318,7 @@ le client vient de donner (« Très bien, Robert. »), jamais l'ensemble.
 # Sur GPT-Live seulement (ASSISTANTE-215) : la chaîne de secours n'entend et ne dit que le
 # français et l'anglais, donc rien de ceci n'est dans le prompt commun (`llm.py`).
 _LANGUES_VOIX = """Ici tu parles aussi ESPAGNOL et ITALIEN, selon la même règle que l'anglais : réponds dans la
-langue du client dès sa première phrase, avec l'accent d'une personne dont c'est la langue
-maternelle, et garde-la jusqu'à la fin de l'appel, au revoir compris. Ce que la délégation te
+langue du client dès sa première phrase, <<accent_langues>>, et garde-la jusqu'à la fin de l'appel, au revoir compris. Ce que la délégation te
 rend est en français : dis-le dans SA langue, jamais en français. Ces langues disent l'heure
 sur douze heures : si « las ocho » ou « le otto » peut être le matin ou le soir, les horaires
 du restaurant tranchent.
@@ -378,12 +387,14 @@ l'avoir pour appeler un outil.
 def configuration(tenant: Tenant, prompt_systeme: str, numero_connu: bool = True) -> dict:
     """La session, fixée une fois pour toutes à l'ouverture : modèle, voix, format du
     téléphone, et le modèle d'arrière-plan avec nos outils."""
+    qui = personnages.de(tenant)
     return {
         "model": MODELE,
-        "instructions": (prompt_systeme + _CONSIGNES_VOIX + _LANGUES_VOIX
+        "instructions": (prompt_systeme + _CONSIGNES_VOIX.replace("<<accent>>", qui.accent)
+                         + _LANGUES_VOIX.replace("<<accent_langues>>", qui.accent_langues)
                          + (_COMMANDES_VOIX if _prend_des_commandes(tenant) else "")),
         "audio": {"format": {"type": "audio/pcmu", "rate": 8000},
-                  "output": {"voice": voix()}},
+                  "output": {"voice": voix_de(tenant)}},
         "delegation": delegation(prompt_systeme, numero_connu, tenant),
     }
 
@@ -409,8 +420,8 @@ def delegation(prompt_systeme: str, numero_connu: bool = True,
 
 def accueil(tenant: Tenant) -> str:
     """Ce que l'assistante dit en décrochant : l'accueil de l'établissement, avec la
-    mention d'information (`rgpd.accueil`)."""
-    return rgpd.accueil(tenant)
+    mention d'information (`rgpd.accueil`), accordée à la voix qui la dit."""
+    return rgpd.accueil(tenant, homme=personnages.de(tenant).homme)
 
 
 async def preparer(tenant: Tenant, caller_number: Optional[str],
@@ -463,7 +474,7 @@ async def ouvrir(tenant: Tenant, prompt_systeme: str, numero_connu: bool = True)
                 if _credit_en_cause(erreur):
                     _credit_refuse(motif)
                 else:
-                    mettre_a_l_ecart(motif, tenant.id)
+                    mettre_a_l_ecart(motif, tenant.id, voix_creee=isinstance(voix_de(tenant), dict))
                 break
         else:
             mettre_a_l_ecart("session trop longue à s'ouvrir")
@@ -1131,7 +1142,8 @@ class Appel:
             "version": 2, "tronque": False, "enregistrement": etat_enregistrement or {},
             "accueil": {"premiere_parole_ms": self.premiere_parole_ms(),
                         "relance": self.accueil_relance}, "langue": None,
-            "voix": {"fournisseur": FOURNISSEUR, "voix": voix(), "modele": MODELE,
+            "voix": {"fournisseur": FOURNISSEUR, "modele": MODELE,
+                     "voix": personnages.de(self.tenant).voix_id or voix(),
                      "arriere_plan": modele_arriere(),
                      "cerveau": "openai" if modele_openai() else "le nôtre"},
             "consommation": {**self.jetons, "secondes_voix": self.secondes_voix,
@@ -1166,7 +1178,7 @@ async def run_live(websocket, session, stream_sid: str, call_sid: Optional[str],
     appel._debut = time.monotonic()      # le délai de relance court à partir de l'accueil demandé
     await session.send(_evenement("session.commentary.append", delegation_id=None,
                                   content=texte_accueil))
-    logger.info(f"[gpt-live] appel {call_sid} (établissement {tenant.id}) : voix « {voix()} », "
+    logger.info(f"[gpt-live] appel {call_sid} (établissement {tenant.id}) : voix « {personnages.de(tenant).voix_id or voix()} », "
                 f"arrière-plan {modele_arriere()}")
     taches = [asyncio.create_task(appel.ecouter_twilio()),
               asyncio.create_task(appel.ecouter_la_session())]

@@ -448,7 +448,7 @@ GARDE_FOUS = [
     GardeFou(
         nom="L'accueil ne se prononce jamais sans la mention d'information",
         fichier="api/app/rgpd.py",
-        avant="    return f\"{texte} {mention()}\".strip()",
+        avant="    return f\"{texte} {mention(homme)}\".strip()",
         apres="    return texte  # mutation",
         tests=["test_rgpd.py"],
         k="mention",
@@ -1692,11 +1692,21 @@ GARDE_FOUS = [
     GardeFou(
         nom="SMS : jamais pendant un rappel de démonstration",
         fichier="api/app/rappel.py",
-        avant="sms_actif=0,\n                   rappel_du_site=True)",
+        avant="sms_actif=0,\n                   rappel_du_site=True, personnage=None)",
         apres=")  # mutation",
         tests=["test_sms.py"],
         k="rappel_de_demonstration",
         panne="un visiteur du site qui essaie « Rappelez-moi » recevrait un vrai SMS payé, signé d'un restaurant",
+    ),
+    GardeFou(
+        nom="La voix de Tomás refusée ne met pas tout le parc à l'écart",
+        fichier="api/app/voice/live.py",
+        avant="        ailleurs = not voix_creee and any(",
+        apres="        ailleurs = any(  # mutation",
+        tests=["test_personnages.py"],
+        k="ne_prive_pas_marie",
+        panne="une voix supprimée chez le fournisseur priverait de leur voix tous les restaurants, "
+              "ceux de Marie compris",
     ),
     GardeFou(
         nom="SMS : le nom d'expéditeur est réservé au super-admin",

@@ -51,8 +51,8 @@ _MENTION_ENREGISTRE = "Je suis l'assistante vocale, cet appel est enregistré."
 MENTION = _MENTION_BASE
 
 
-def mention() -> str:
-    """La mention RÉELLEMENT prononcée.
+def mention(homme: bool = False) -> str:
+    """La mention RÉELLEMENT prononcée. `homme` : dite par une voix d'homme (ASSISTANTE-220).
 
     Elle annonce l'enregistrement si et seulement s'il a lieu. C'est le même
     interrupteur qui pilote les deux (`enregistrement.actif()` exige `mention_active()`),
@@ -65,7 +65,8 @@ def mention() -> str:
     """
     from .voice import enregistrement
 
-    return _MENTION_ENREGISTRE if enregistrement.actif() else _MENTION_BASE
+    texte = _MENTION_ENREGISTRE if enregistrement.actif() else _MENTION_BASE
+    return texte.replace("l'assistante vocale", "l'assistant vocal") if homme else texte
 
 
 def mention_active() -> bool:
@@ -75,7 +76,7 @@ def mention_active() -> bool:
     return os.getenv("RGPD_MENTION", "1").strip().lower() not in ("0", "false", "non")
 
 
-def accueil(tenant) -> str:
+def accueil(tenant, homme: bool = False) -> str:
     """Le texte RÉELLEMENT prononcé au décroché : celui du restaurateur, puis la mention.
 
     Passer par ici partout où l'accueil est dit — TTS pré-rendu, repli live, mode
@@ -92,7 +93,7 @@ def accueil(tenant) -> str:
         texte += "."
     if not mention_active():
         return texte
-    return f"{texte} {mention()}".strip()
+    return f"{texte} {mention(homme)}".strip()
 
 
 _UN_INSTANT = re.compile(r"[,.;]?\s*un instant,?\s*s'il vous pla[iî]t\s*[.!]?\s*$", re.IGNORECASE)

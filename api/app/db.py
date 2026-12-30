@@ -532,6 +532,11 @@ CREATE TABLE IF NOT EXISTS reservation_tables (
 );
 CREATE INDEX IF NOT EXISTS idx_reservation_tables_table ON reservation_tables(table_id);
 """,
+    # v30 — ASSISTANTE-220 : le restaurateur choisit qui parle sur sa ligne (Marie ou Tomás).
+    #  NULL = aucun choix, donc Marie : cette migration ne change la voix de personne.
+    """
+ALTER TABLE tenants ADD COLUMN personnage TEXT;
+""",
 ]
 
 

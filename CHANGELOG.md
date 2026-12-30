@@ -7,6 +7,19 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Marie ou Tomás : le restaurateur choisit sa voix (30/12/2026, ASSISTANTE-220)
+
+### Ajouté
+- Page « Voix & accueil » : chaque restaurateur choisit qui répond à ses clients, Marie (la voix
+  habituelle) ou Tomás, un homme à fort accent cubain. Un extrait en qualité téléphone pour chacun ;
+  le changement vaut dès le prochain appel. Sans choix, c'est Marie, comme avant.
+- Tomás se présente au masculin (« l'assistant vocal »). La page signale un message d'accueil qui
+  dit le prénom de l'autre voix.
+- Le rappel du site (« Bonjour, c'est Marie ») garde toujours la voix de Marie.
+
+### Limites
+- En panne, la voix de secours habituelle prend l'appel, sans accent cubain.
+
 ## Non publiée — Fermé : le dire avant de noter la commande (27/12/2026, ASSISTANTE-218)
 
 ### Corrigé
