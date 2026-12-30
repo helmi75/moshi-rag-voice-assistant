@@ -55,7 +55,7 @@ def sans_accent(texte: str) -> str:
 def _mots(texte: str) -> list[str]:
     """Mots sans accent, nombres, et la ponctuation qui sépare. Le trait d'union et
     l'apostrophe s'effacent : « dix-neuf » = « dix neuf »."""
-    return re.findall(r"[0-9]+|[a-z]+|[€:,.;?!]", sans_accent(str(texte or "").casefold()))
+    return re.findall(r"[0-9]+|[a-z]+|[€:,.;?!]", sans_accent(str(texte or "").casefold().replace("œ", "oe")))
 
 
 _NOMBRES: dict[tuple, int] = {}
@@ -238,12 +238,52 @@ def nombre_dit(texte: str, total: int) -> bool:
 _COMMUNS = {"pizza", "menu", "plat", "maison", "avec", "sauce"}
 
 
-def plats_dits(texte: str, plats: list[str]) -> bool:
-    """Chaque plat a-t-il été nommé ? Au début du mot près : « margheritas », « Marguerita »."""
+# Un mot de la carte, tel que la voix le dit en espagnol, en italien ou en anglais. Elle traduit même
+# quand on lui demande l'inverse : « una sopa de cebolla » faisait refuser la commande (appel 351,
+# 30/12/2026). Un mot absent d'ici ne bloque pas : le serveur fait redire le récapitulatif.
+_TRADUITS = {mots[0]: frozenset(mots[1:]) for mots in (ligne.split() for ligne in """
+soupe sopa zuppa soup
+oignon cebolla cipolla onion
+poulet pollo chicken
+boeuf buey vacuno manzo beef
+agneau cordero agnello lamb
+porc cerdo puerco maiale pork
+canard pato anatra duck
+jambon jamon prosciutto ham
+poisson pescado pesce fish
+saumon salmon salmone
+crevette gamba camaron gambero shrimp prawn
+moule mejillon mejillones cozze mussel
+escargot caracol caracoles lumache snail
+salade ensalada insalata salad
+fromage queso formaggio cheese
+oeuf huevo uovo uova egg
+champignon seta funghi mushroom
+legume verdura verdure vegetable
+frites fritas papas patatas patatine fries chips
+riz arroz riso rice
+glace helado gelato ice
+gateau pastel tarta torta cake
+tarte tarta torta pie tart
+chocolat chocolate cioccolato
+creme crema cream
+eau agua acqua water
+biere cerveza birra beer
+vin vino wine
+jus zumo jugo succo juice
+""".strip().splitlines())}
+
+
+def plats_dits(texte: str, plats: list) -> bool:
+    """Chaque plat a-t-il été nommé ? Au début du mot près : « margheritas », « Marguerita ».
+    Un plat qui a plusieurs noms (« Soda 33 cl », ou « Coca cola ») est un tuple : un seul suffit."""
     dits = _mots(texte)
-    for plat in plats:
+
+    def nomme(plat: str) -> bool:
         mots = [m for m in _mots(plat) if len(m) > 1]
         distinctifs = [m for m in mots if len(m) >= 4 and m not in _COMMUNS] or mots
-        if distinctifs and not any(d.startswith(m[:4]) for m in distinctifs for d in dits):
-            return False
-    return True
+        traduits = {t for m in distinctifs for t in _TRADUITS.get(m, _TRADUITS.get(m.removesuffix("s"), ()))}
+        return not distinctifs or any(d.startswith(m[:4]) for m in distinctifs for d in dits) or any(
+            d in traduits or d.removesuffix("s") in traduits for d in dits)
+
+    return all(any(map(nomme, (plat,) if isinstance(plat, str) else plat)) for plat in plats)

@@ -424,7 +424,8 @@ async def _verifier(tenant: Tenant, tool_input: dict, caller_number: Optional[st
         {"status": "ok", "total_euros": carte.euros(total), "time": heure,
          "recapitulatif": recapitulatif(lignes, total, _pret(tenant, jour, heure), nom, bool(ancienne)),
          "consigne": ("Rien n'est enregistré. " + ("" if nom else "Demande d'abord le nom. ")
-                      + "Dis ce récapitulatif au client, DANS SA LANGUE, avec ce total et cette heure, attends son "
+                      + "Dis ce récapitulatif au client, DANS SA LANGUE mais avec les noms de plats de la carte, sans les "
+                      "traduire, avec ce total et cette heure, attends son "
                       "oui, puis appelle create_order avec les mêmes plats et cette heure.")},
         ensure_ascii=False)
 
@@ -439,7 +440,8 @@ async def _creer(tenant: Tenant, tool_input: dict, caller_number: Optional[str],
     if not str(tool_input.get("time") or "").strip():
         return _refus("Heure de retrait manquante : appelle d'abord check_order.")
     demandes = _demandes(tool_input.get("items"))
-    lignes, total = carte.chiffrer(await db.hors_boucle(carte.lister, tenant.id), demandes)
+    articles = await db.hors_boucle(carte.lister, tenant.id)
+    lignes, total = carte.chiffrer(articles, demandes)
     jour, heure, refus = _heure_de_retrait(tenant, tool_input.get("time"), _TOLERANCE_CREER)
     if refus:
         return _refus(refus)
@@ -449,7 +451,7 @@ async def _creer(tenant: Tenant, tool_input: dict, caller_number: Optional[str],
     # Le total vaut pour toute la commande : un plat ajouté ou oublié depuis le récapitulatif
     # le change, et le client n'a pas dit oui à celui-là.
     demande = {"customer_name": nom, "time": heure, "total": total,
-               "plats": [ligne["nom"] for ligne in lignes]}
+               "plats": [carte.noms_dits(articles, ligne) for ligne in lignes]}
     if not accord.donne(echanges, demande):
         return _refus(accord.refus(demande),
                       recapitulatif=recapitulatif(lignes, total, _pret(tenant, jour, heure), nom, bool(ancienne)))

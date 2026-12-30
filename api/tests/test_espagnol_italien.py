@@ -188,6 +188,16 @@ class TestLAccord:
         assert not accord.donne(_dit(("A", recapitulatif), ("C", oui)), {**commande, "total": 2900})
 
 
+@pytest.mark.parametrize("phrase, heure, dite", [
+    ("La comida estará lista sobre la una y veinte.", "13:20", True),
+    ("Una mesa para la una y media, por favor.", "13:30", True),
+    ("Para la una persona que viene, gracias.", "13:00", False),
+    ("La cena è pronta verso l'una e venti, va bene?", "13:20", True)])
+def test_une_heure_de_l_apres_midi(phrase, heure, dite):
+    """Appel 351, le 30/12/2026 : seul « a la una » était lu, pas « sobre la una »."""
+    assert dits.heure_dite(phrase, heure) is dite
+
+
 class TestJusquALaBase:
     @pytest.mark.parametrize("echanges, demande", [(ESPAGNOL, GARCIA), (ITALIEN, ROSSI)])
     def test_la_table_est_enregistree(self, echanges, demande):
