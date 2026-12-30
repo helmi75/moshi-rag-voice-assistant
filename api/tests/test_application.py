@@ -3,6 +3,7 @@ et ce qui part sur leur écran verrouillé. Aucun réseau : `httpx.post` est dou
 import asyncio
 import base64
 import json
+import threading
 import time
 from unittest.mock import MagicMock, patch
 
@@ -121,8 +122,21 @@ class TestSession:
 
     def test_une_session_d_avant_le_deploiement_reste_ouverte(self, restos):
         client = _client()
+        with db.get_conn() as conn:      # ce que la migration donne aux comptes existants
+            conn.execute("UPDATE users SET session_version = 1")
         _poser_session(client, {"user_id": _id("un@test.fr"), "csrf": "x"})
         assert client.get("/admin/", follow_redirects=False).status_code == 200
+
+
+    def test_le_compte_suivant_n_herite_pas_de_la_session_d_un_compte_supprime(self, restos):
+        """SQLite redonne l'identifiant : le cookie de l'ancien ouvrait le compte du nouveau."""
+        ancien, _id_deux = _client("deux@test.fr"), _id("deux@test.fr")
+        users.delete_user(_id_deux)
+        nouveau = users.create_user("trois@test.fr", MDP, users.ROLE_RESTAURATEUR, restos[0].id)
+        assert nouveau.id == _id_deux
+        assert ancien.get("/admin/", follow_redirects=False).status_code == 303
+        _poser_session(ancien, {"user_id": nouveau.id, "csrf": "x"})     # cookie d'avant ce lot
+        assert ancien.get("/admin/", follow_redirects=False).status_code == 303
 
 
 class TestAppareils:
@@ -239,6 +253,14 @@ class TestEnvoi:
         with patch.object(httpx, "post", side_effect=httpx.ConnectError(ADRESSE)):
             assert asyncio.run(pousser.notifier(restos[0], "reservation_creee", {"reservation": RESA})) == 0
         assert appareils.lister(_id("un@test.fr"))
+
+    def test_un_service_muet_ne_prend_pas_les_fils_de_la_base(self, restos, cle):
+        for i in range(8):
+            appareils.enregistrer(_id("un@test.fr"), f"{ADRESSE}{i}", **RFC, nom="Android")
+        fils = []
+        with patch.object(httpx, "post", side_effect=lambda *a, **k: fils.append(threading.current_thread().name)):
+            asyncio.run(pousser.notifier(restos[0], "reservation_creee", {"reservation": RESA}))
+        assert len(fils) == 8 and all(f.startswith("notification") for f in fils)
 
     def test_une_demonstration_ne_previent_personne(self, restos, cle):
         _activer(_client())

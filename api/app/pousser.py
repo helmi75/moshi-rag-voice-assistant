@@ -20,6 +20,7 @@ import functools
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Optional
 from urllib.parse import urlsplit
@@ -41,6 +42,9 @@ _DOMAINES = (".push.apple.com", ".notify.windows.com")
 # Un téléphone éteint reçoit au rallumage ce qui a moins de quatre heures : au-delà, le
 # service est passé et la page dit la même chose.
 _DUREE_SECONDES = 4 * 3600
+# Ses propres fils : ceux d'asyncio servent la base pendant les appels, et quelques téléphones
+# vers un service d'envoi muet (10 s chacun) les prendraient tous — un blanc au bout du fil.
+_FILS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="notification")
 
 
 def _b64(octets: bytes) -> str:
@@ -204,7 +208,8 @@ async def notifier(tenant, evenement: str, donnees: dict) -> int:
         if not cibles:
             return 0
         contenu = message(evenement, tenant.id, donnees)
-        servis = sum(await asyncio.gather(*(asyncio.to_thread(envoyer, a, *contenu) for a in cibles)))
+        servis = sum(await asyncio.gather(*(
+            asyncio.get_running_loop().run_in_executor(_FILS, envoyer, a, *contenu) for a in cibles)))
         logger.info(f"[notifications] {evenement} : {servis} appareil(s) sur {len(cibles)} ({tenant.name})")
         return servis
     except Exception as exc:

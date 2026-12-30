@@ -8,6 +8,7 @@ appeler verify_password/hash_password via asyncio.to_thread pour ne pas geler
 l'event loop qui sert les appels vocaux en parallèle.
 """
 import os
+import secrets
 from dataclasses import dataclass
 from typing import Optional
 
@@ -91,8 +92,10 @@ def create_user(email: str, password: str, role: str, tenant_id: Optional[int] =
         raise ValueError("un restaurateur doit être rattaché à un tenant")
     with db.get_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO users (email, password_hash, role, tenant_id) VALUES (?, ?, ?, ?)",
-            (email.strip().lower(), hash_password(password), role, tenant_id),
+            "INSERT INTO users (email, password_hash, role, tenant_id, session_version) VALUES (?, ?, ?, ?, ?)",
+            # SQLite redonne l'identifiant du dernier compte supprimé : avec une version qui
+            # repart de 1, le cookie de l'ancien ouvrirait le compte du nouveau.
+            (email.strip().lower(), hash_password(password), role, tenant_id, secrets.randbelow(2**40) + 2),
         )
         row = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
     return _row_to_user(row)

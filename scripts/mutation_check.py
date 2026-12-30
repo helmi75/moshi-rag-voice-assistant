@@ -1735,6 +1735,15 @@ GARDE_FOUS = [
         panne="un téléphone perdu garderait l'accès aux données après le changement de mot de passe",
     ),
     GardeFou(
+        nom="Session : un compte neuf n'hérite pas de celle d'un compte supprimé",
+        fichier="api/app/users.py",
+        avant="secrets.randbelow(2**40) + 2)",
+        apres="1)",
+        tests=["test_application.py"],
+        k="n_herite_pas",
+        panne="le cookie d'un restaurant supprimé ouvrirait le compte du restaurant suivant",
+    ),
+    GardeFou(
         nom="Mon compte : le mot de passe actuel est exigé",
         fichier="api/app/admin/routes_tenants.py",
         avant="if not await asyncio.to_thread(users.verify_password, actuel, target.password_hash):",

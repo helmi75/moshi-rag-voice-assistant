@@ -23,7 +23,7 @@ dans Chrome sans l'application. Elles ne portent **ni nom, ni numéro, ni propos
 1. **La clé des notifications**, une par serveur. Sans elle la page « Notifications » n'existe pas.
    Dans le dossier du serveur, ajouter au `.env` la ligne que rend cette commande, sans l'afficher :
    ```bash
-   docker compose exec -T api python -m app.pousser >> .env
+   { echo; docker compose exec -T api python -m app.pousser; } >> .env
    ```
    (en préproduction : `docker compose -f docker-compose.preprod.yml exec -T api_preprod …`), puis
    relancer par le script de déploiement. Changer cette clé coupe tous les téléphones : chacun
