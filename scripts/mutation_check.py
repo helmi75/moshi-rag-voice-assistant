@@ -205,7 +205,7 @@ GARDE_FOUS = [
     GardeFou(
         nom="Commande au téléphone : la boisson d'un menu ne vaut pas le nom du menu",
         fichier="api/app/carte.py",
-        avant='    if article is None or nom & _COMPOSE:',
+        avant='    if article is None or (nom | categorie) & _COMPOSE:',
         apres='    if article is None:',
         tests=["test_commande_vocale.py"],
         k="ne_nomment_le_plat",

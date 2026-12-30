@@ -737,6 +737,8 @@ class Appel:
                 # « rappelez » ferait réserver le client une seconde fois.
                 texte = ("Voici ce qui est fait : " + ", ".join(_FAIT[nom] for nom in dict.fromkeys(faits))
                          + ". Dis-le simplement au client, puis demande s'il veut autre chose.")
+            elif question := self._question_refusee(deja):
+                texte = self._a_reposer(question)
             else:
                 texte = ("Le travail demandé n'a pas pu être fait. Dis-le simplement au client, sans "
                          "inventer de raison, et propose-lui de rappeler dans quelques minutes.")
@@ -780,6 +782,11 @@ class Appel:
             return json.loads(refusee["resultat"])["recapitulatif"]
         return accord.question(refusee["arguments"])
 
+    @staticmethod
+    def _a_reposer(question: str) -> str:
+        return ("Rien n'est enregistré. Ne dis surtout pas que c'est fait. Pose cette seule question au "
+                f"client, dans sa langue : « {question} » Quand il aura répondu oui, confie de nouveau ce travail.")
+
     def _dementi(self, texte: str, deja: Optional[int] = None) -> Optional[str]:
         """Le cerveau rend « c'est enregistré » alors qu'aucun outil n'a rien enregistré de
         tout l'appel : ce n'est pas donné à dire. Le serveur sait ce qui est écrit, le
@@ -794,8 +801,7 @@ class Appel:
         # refaisait le même appel, refusé de même, et le client était prié de rappeler.
         question = self._question_refusee(deja) if deja is not None else None
         if question:
-            return ("Rien n'est enregistré. Ne dis surtout pas que c'est fait. Pose cette seule question au "
-                    f"client, dans sa langue : « {question} » Quand il aura répondu oui, confie de nouveau ce travail.")
+            return self._a_reposer(question)
         return (f"Rien n'a été enregistré : {self._quoi[0].lower() + self._quoi[1:]} n'existe pas encore. Ne dis surtout pas "
                 "qu'elle est faite. Dis au client que tu l'enregistres maintenant, et confie de "
                 "nouveau ce travail.")

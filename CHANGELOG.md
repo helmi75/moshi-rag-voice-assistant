@@ -15,8 +15,9 @@
   maintenant comme un nom de l'article ; une cuisson, un supplément ou la boisson d'un menu, non.
 - « Sobre la una y veinte », « verso l'una » : l'heure d'une heure de l'après-midi est reconnue.
 - Quand le serveur refuse faute d'accord reconnu, l'assistante repose le récapitulatif au lieu de
-  dire que la commande n'a pas pu être enregistrée. Même chose pour une table.
-- L'assistante garde les noms de la carte dans son récapitulatif, sans les traduire.
+  dire que la commande n'a pas pu être enregistrée. Même chose pour une table, et quand le modèle
+  ne rend rien après ce refus.
+- Un plat courant dit en espagnol, en italien ou en anglais (« una sopa de cebolla ») est reconnu.
 
 ## Non publiée — Six voix cubaines au choix, plus proches de la page d'écoute (30/12/2026, ASSISTANTE-221)
 

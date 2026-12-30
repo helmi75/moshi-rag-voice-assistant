@@ -20,6 +20,7 @@ session principale (`CLAUDE.md`, « Qui décide quoi »).
 
 | Date | Décision | Pourquoi | Source |
 |---|---|---|---|
+| 30/12/2026 | **La voix de Ramón est validée au téléphone** ; ASSISTANTE-220 et 221 closes. | « Me va très bien » (Helmi, après essai) |
 | 30/12/2026 | **Les six voix cubaines de la page d'écoute sont au choix du restaurateur, avec Marie** (ASSISTANTE-221). Choix technique : une voix cubaine dit « ¡Hola, buenas! » avant l'accueil du restaurant et commence ses phrases par un mot d'espagnol, parce que ce sont ces mots qui posent l'accent (mesuré le 30/12). | Tomás au téléphone ne ressemblait pas à la page d'écoute. | Helmi, 30/12, après essai |
 | 30/12/2026 | **Chaque restaurateur choisit lui-même la voix de sa ligne : Marie, ou Tomás, un homme à fort accent cubain** (ASSISTANTE-220). Marie reste la voix sans choix, et le nom commercial (décision du 09/10). Choix techniques : la voix de secours reste celle d'avant, et le rappel du site reste Marie. | Un futur restaurant cubain ; Tomás choisi par Helmi à l'écoute de six voix (`local/essai-gpt-live/cubain-2026-12-30/`). | Helmi, 30/12 |
 | 26/12/2026 | **Rien ne s'annule sans que le client ait répondu à une question qui nomme la table ou la commande** (ASSISTANTE-216). Passer une table de deux à dix au même numéro se fait au téléphone, sans message à l'équipe. Deux noms sur un même téléphone : rare, mais protégé. | Appels d'essai 330, 331 et 333 du 25/12. | Helmi, session principale |

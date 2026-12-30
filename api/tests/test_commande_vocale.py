@@ -372,14 +372,20 @@ class TestAccord:
             ("A", recap), ("C", "C'est bien ça, oui"), ("A", "Un momentito. J'enregistre ça maintenant.")))
         assert (rendu.get("status") == "confirmed") is passe
 
-    def test_ni_une_cuisson_ni_la_boisson_d_un_menu_ne_nomment_le_plat(self, pizzeria):
-        _plat(pizzeria, "Soda 33 cl", "3,50", "Boissons", self.SODAS + "\nGlace : avec glace")
-        _plat(pizzeria, "Menu boisson", "15", "Boissons", "Boisson : Coca cola ; Fanta")
-        articles = carte.lister(pizzeria.id)
-        noms = {nom: carte.noms_dits(articles, {"nom": nom, "options": options}) for nom, options in (
-            ("Burger", "saignant, bacon"), ("Menu boisson", "Coca cola"), ("Soda 33 cl", "Coca cola, avec glace"))}
-        assert noms == {"Burger": ("Burger",), "Menu boisson": ("Menu boisson",),
-                        "Soda 33 cl": ("Soda 33 cl", "Coca cola")}
+    @pytest.mark.parametrize("nom, categorie, groupe, choix, compte", [
+        ("Soda 33 cl", "Desserts", "Soda", "Coca cola", True),
+        ("Canette", "Boissons", "Boisson", "Coca cola", True),
+        ("Soda 33 cl", "Boissons", "Taille du soda", "Grande", False),
+        ("Soda 33 cl", "Boissons", "Soda", "S", False),
+        ("Pavé de bœuf", "Viandes", "Choix de cuisson", "saignant", False),
+        ("Pizza du chef", "Pizzas", "Taille de la pizza", "grande", False),
+        ("Menu boisson", "Boissons", "Boisson", "Coca cola", False),
+        ("Burger du chef", "Menus avec boisson", "Boisson", "Coca cola", False)])
+    def test_ni_une_cuisson_ni_la_boisson_d_un_menu_ne_nomment_le_plat(self, pizzeria, nom, categorie, groupe,
+                                                                      choix, compte):
+        _plat(pizzeria, nom, "9", categorie, f"{groupe} : {choix} ; Autre")
+        dits_ = carte.noms_dits(carte.lister(pizzeria.id), {"nom": nom, "options": choix})
+        assert dits_ == ((nom, choix) if compte else (nom,))
 
     def test_l_appel_351_en_espagnol(self, pizzeria, horloge_fixe):
         """Le récapitulatif de l'appel, avec les plats de la carte d'ici : « sobre la una y veinte »."""
@@ -578,6 +584,22 @@ class TestGptLive:
         assert [c["customer_name"] for c in commandes.a_l_ecran(pizzeria.id)] == ["Durand"]
         assert "C'est enregistré" in envoyes[1]
 
+    @pytest.mark.parametrize("rendu", ["C'est enregistré.", ""])
+    def test_une_table_refusee_se_repose_aussi(self, pizzeria, rendu):
+        """Y compris quand le cerveau ne rend rien après le refus : ce n'est pas une panne."""
+        envoyes: list = []
+        appel = self._appel(pizzeria, envoyes)
+        table = {"customer_name": "Durand", "date": "2030-03-06", "time": "20:00", "party_size": 2}
+
+        async def raisonner(durees=None):
+            appel.outils_appeles.append({"nom": "create_reservation", "arguments": table, "tour": 0,
+                                         "resultat": json.dumps({"error": accord.refus(table)})})
+            return rendu
+
+        appel._raisonner = raisonner
+        asyncio.run(appel._travail_delegue("d1"))
+        assert envoyes == [live.Appel._a_reposer(accord.question(table))]
+
     def test_la_question_n_est_reposee_qu_une_fois(self, pizzeria):
         envoyes: list = []
         appel = self._appel(pizzeria, envoyes)
@@ -618,6 +640,15 @@ class TestDansLAdmin:
 
 
 class TestLeCalcul:
+    @pytest.mark.parametrize("texte, plat, dit", [
+        ("una sopa de cebolla y una Coca-Cola", "Soupe à l'oignon", True),
+        ("dos sopas", "Soupe à l'oignon", True), ("un boeuf bourguignon", "Bœuf bourguignon", True),
+        ("a roast chicken", "Poulet rôti", True), ("un'insalata", "Salade", True),
+        ("una ensalada", "Soupe à l'oignon", False), ("a roast chicken", "Canard rôti", False),
+        ("un pollo", "Bœuf bourguignon", False)])
+    def test_un_plat_traduit_reste_ce_plat(self, texte, plat, dit):
+        assert dits.plats_dits(texte, [plat]) is dit
+
     @pytest.mark.parametrize("n,mots", [(0, "zéro"), (21, "vingt et un"), (71, "soixante et onze"),
                                         (80, "quatre-vingts"), (91, "quatre-vingt-onze"), (100, "cent"),
                                         (200, "deux cents"), (215, "deux cent quinze"), (1000, "1000")])

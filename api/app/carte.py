@@ -184,16 +184,20 @@ def a_des_boissons(articles: list[dict]) -> bool:
 def noms_dits(articles: list[dict], ligne: dict) -> tuple[str, ...]:
     """Les noms sous lesquels cette ligne de commande se dit : celui de la carte, et le choix du
     client quand c'est lui qui nomme l'article. « Soda 33 cl », choix « Coca cola » : tout le monde
-    dit « un Coca » (appels 349 à 351, 30/12/2026). Une cuisson ou un supplément n'est pas un nom,
-    et la boisson d'un menu ne nomme pas le menu."""
+    dit « un Coca » (appels 349 à 351, 30/12/2026).
+
+    Le groupe doit donc s'appeler comme l'article (« Soda »), ou « Boisson » pour une boisson,
+    sans rien d'autre : ni « Choix de cuisson » ni « Taille du soda » ne nomment quoi que ce
+    soit. Et la boisson d'un menu ne nomme pas le menu."""
     article = next((a for a in articles if a["nom"] == ligne["nom"]), None)
     nom = set(cle(ligne["nom"]).split())
-    if article is None or nom & _COMPOSE:
+    categorie = set(cle(article["categorie"]).split()) if article else set()
+    if article is None or (nom | categorie) & _COMPOSE:
         return (ligne["nom"],)
-    boisson = _BOISSONS if set(cle(article["categorie"]).split()) & _BOISSONS else set()
+    boisson = _BOISSONS if categorie & _BOISSONS else set()
     pris = ligne["options"].split(", ")
-    choix = [c["nom"] for g in article["groupes"] if set(cle(g["nom"]).split()) & (nom | boisson)
-             for c in g["choix"] if c["nom"] in pris]
+    choix = [c["nom"] for g in article["groupes"] if any(set(cle(g["nom"]).split()) <= noms for noms in (nom, boisson))
+             for c in g["choix"] if c["nom"] in pris and any(len(mot) > 1 for mot in cle(c["nom"]).split())]
     return (ligne["nom"], *choix)
 
 
