@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Mon compte{% endblock %}
+{% block content %}
+<h1>Mon compte</h1>
+<p class="lede">{{ request.state.user.email }}</p>
+{% if fait %}<p role="status" class="callout">Mot de passe changé. Vos autres appareils sont déconnectés.</p>{% endif %}
+{% if erreur %}<p role="alert">{{ erreur }}</p>{% endif %}
+<article class="card" style="max-width: 34rem">
+  <h2>Changer de mot de passe</h2>
+  <p>Téléphone perdu ou volé : changez-le ici. Vos autres appareils sont déconnectés aussitôt et ne
+    reçoivent plus de notifications.</p>
+  <form method="post" action="/admin/users/{{ request.state.user.id }}/password">
+    <input type="hidden" name="csrf_token" value="{{ request.session.get('csrf', '') }}">
+    <label>Mot de passe actuel
+      <input type="password" name="actuel" autocomplete="current-password" required>
+    </label>
+    <label>Nouveau mot de passe
+      <input type="password" name="password" autocomplete="new-password" required minlength="{{ minimum }}"
+             aria-describedby="regle">
+      <small id="regle">{{ minimum }} caractères au moins.</small>
+    </label>
+    <button type="submit">Changer le mot de passe</button>
+  </form>
+</article>
+{% endblock %}

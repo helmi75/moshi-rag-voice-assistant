@@ -442,6 +442,20 @@ sur un établissement resté sur la chaîne classique : c'est la comparaison qui
 | L6 | Numéro masqué, dicter un numéro incomplet | Elle fait redire le numéro en entier | |
 | L7 | Fiche de l'appel → journal de bord | Compteurs `paroles_rattrapees`, `paroles_perdues`, `annonces_relancees` : ce que les filets ont fait | |
 
+## AN. L'application Android (ASSISTANTE-219, `docs/ANDROID.md`)
+
+Avec un compte de **restaurateur** : le super-admin n'a pas de notifications.
+
+| # | Test | Attendu | ✅/❌ |
+|---|---|---|---|
+| AN1 | Installer « Helmane préprod », l'ouvrir, se connecter | L'admin s'ouvre, l'icône est la toque sur fond orange | |
+| AN2 | Menu → Notifications → « Activer », accepter, puis « Essayer », téléphone **verrouillé** | « Essai réussi » s'affiche sur l'écran verrouillé et sonne | |
+| AN3 | Production : réserver une table par téléphone | « Nouvelle réservation », jour, heure, couverts, sans nom ; la toucher ouvre le bon jour | |
+| AN4 | « Quitter », puis refaire une réservation | Plus aucune notification sur ce téléphone | |
+| AN5 | Deux téléphones connectés ; changer le mot de passe sur l'un (menu, toucher son adresse) | L'autre redemande la connexion et ne reçoit plus rien | |
+| AN6 | Mode avion, ouvrir l'application | « Pas de réseau », et « Réessayer » marche une fois le réseau revenu | |
+| AN7 | Version signée, une fois `ANDROID_EMPREINTES` posée | Plein écran, sans barre d'adresse ; la notification est au nom de Helmane | |
+
 ## G. Le test qu'on oublie toujours
 
 | # | Test | Attendu | ✅/❌ |

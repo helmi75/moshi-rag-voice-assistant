@@ -22,5 +22,7 @@ sentry-sdk[fastapi]~=2.0
 jinja2
 itsdangerous
 bcrypt
+# Notifications du téléphone : chiffrement du message et signature de l'envoi (app/pousser.py).
+cryptography
 # Mesures au format Prometheus, relevées par Grafana Cloud (app/metriques.py).
 prometheus-client

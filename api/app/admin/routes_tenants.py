@@ -13,7 +13,7 @@ from starlette.background import BackgroundTask
 from .. import carte, commandes, db, export, horloge, plans, sms, taches, tenants, users
 from ..users import User
 from ..voice import live
-from . import deps
+from . import deps, throttle
 
 router = APIRouter()
 
@@ -466,11 +466,24 @@ def user_delete(user_id: int, user: User = Depends(deps.require_superadmin)):
     return RedirectResponse(back, status_code=303)
 
 
+def _page_compte(request: Request, erreur: str = "", fait: bool = False, status: int = 200):
+    deps.ensure_csrf(request)
+    return deps.templates.TemplateResponse(request, "compte.html", {
+        "erreur": erreur, "fait": fait, "minimum": users.MIN_MOT_DE_PASSE}, status_code=status)
+
+
+@router.get("/admin/compte")
+def compte(request: Request, fait: bool = False, user: User = Depends(deps.current_user)):
+    return _page_compte(request, fait=fait)
+
+
 @router.post("/admin/users/{user_id}/password", dependencies=[Depends(deps.verify_csrf)])
 async def user_password(
+    request: Request,
     user_id: int,
     user: User = Depends(deps.current_user),
     password: str = Form(...),
+    actuel: str = Form(""),
 ):
     target = await db.hors_boucle(users.get_by_id, user_id)
     if target is None:
@@ -478,12 +491,29 @@ async def user_password(
     # Un restaurateur ne change que SON mot de passe ; le super-admin, tous.
     if not user.is_superadmin and target.id != user.id:
         raise HTTPException(status_code=403)
+    le_sien = target.id == user.id
+    if le_sien:
+        # Qui tient un téléphone volé, session ouverte, enfermerait dehors son propriétaire :
+        # le mot de passe actuel est exigé, avec le même frein que la connexion.
+        if throttle.bloque(request):
+            return _page_compte(request, "Trop de tentatives. Réessayez dans quelques minutes.", status=429)
+        if not await asyncio.to_thread(users.verify_password, actuel, target.password_hash):
+            throttle.enregistrer_echec(request)
+            return _page_compte(request, "Le mot de passe actuel n'est pas le bon.", status=403)
+        if users.trop_court(password):
+            return _page_compte(request, f"Nouveau mot de passe trop court : {users.MIN_MOT_DE_PASSE} "
+                                         "caractères au moins.", status=400)
     if users.trop_court(password):
         raise HTTPException(
             status_code=400,
             detail=f"Mot de passe trop court : {users.MIN_MOT_DE_PASSE} caractères minimum.",
         )
     await asyncio.to_thread(users.update_password, user_id, password)
+    if le_sien:
+        # Ses autres appareils sont déconnectés, pas celui où il vient de le changer.
+        a_jour = await db.hors_boucle(users.get_by_id, user_id)
+        request.session["version"] = a_jour.session_version
+        return RedirectResponse("/admin/compte?fait=1", status_code=303)
     back = (
         f"/admin/tenants/{target.tenant_id}/users"
         if user.is_superadmin and target.tenant_id

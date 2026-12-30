@@ -19,7 +19,10 @@ from app import calls, reservations, tenants, users
 from app.main import app
 
 # Seules routes légitimement ouvertes : la page de connexion et sa soumission.
-OUVERTES = {("GET", "/admin/login"), ("POST", "/admin/login")}
+OUVERTES = {
+    # Fichiers de l'application installée (ASSISTANTE-219) : lus sans session, sans donnée.
+    ("GET", "/admin/manifest.webmanifest"), ("GET", "/admin/sw.js"),
+   ("GET", "/admin/login"), ("POST", "/admin/login")}
 
 
 def mdp_jetable(qui: str) -> str:
@@ -334,7 +337,7 @@ class TestRobustesseMotDePasse:
         client = TestClient(app)
         csrf = _connexion(client, d["resto_a"].email, MDP_A)
         r = client.post(f"/admin/users/{d['resto_a'].id}/password",
-                        data={"password": MDP_TROP_COURT},
+                        data={"password": MDP_TROP_COURT, "actuel": MDP_A},
                         headers={"X-CSRF-Token": csrf}, follow_redirects=False)
         assert r.status_code == 400
         # L'ancien mot de passe fonctionne toujours : rien n'a été écrasé.

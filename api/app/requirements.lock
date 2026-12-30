@@ -18,6 +18,8 @@
 # aucune autre version ne bouge.
 # 28/11/2026 (ASSISTANTE-103) : msgpack retiré (il ne servait qu'au client de moshi-server) ;
 # aucune autre version ne bouge.
+# 30/12/2026 (ASSISTANTE-219) : cryptography 51.0.1 ajouté (notifications du téléphone) ; cffi, qu'il
+# demande, y était déjà ; aucune autre version ne bouge.
 aiofiles==25.1.0
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
@@ -30,6 +32,7 @@ bcrypt==5.0.0
 certifi==2026.10.23
 cffi==2.1.1
 click==8.5.0
+cryptography==51.0.1
 deepgram-sdk==7.8.0
 distro==1.9.0
 docopt==0.6.2

@@ -7,6 +7,7 @@ import functools
 import hashlib
 import hmac
 import secrets
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -76,17 +77,40 @@ def ensure_csrf(request: Request) -> str:
     return token
 
 
+def ouvrir_session(request: Request, user: User) -> None:
+    """Session neuve pour ce compte, liée à la version de son mot de passe."""
+    request.session.clear()
+    request.session["user_id"] = user.id
+    request.session["version"] = user.session_version
+    ensure_csrf(request)
+
+
+def compte_de_session(request: Request) -> Optional[User]:
+    """Le compte de cette session, ou None : compte supprimé, ou mot de passe changé depuis.
+    Une session d'avant ASSISTANTE-219 n'a pas de version : elle vaut la première."""
+    user_id = request.session.get("user_id")
+    user = users.get_by_id(user_id) if user_id else None
+    if user is None or request.session.get("version", 1) != user.session_version:
+        return None
+    return user
+
+
 def current_user(request: Request) -> User:
     """Utilisateur connecté, sinon redirection vers /admin/login.
 
     htmx ne suit pas les redirects de fragments : on renvoie un 401 avec HX-Redirect
     pour que le navigateur bascule en pleine page."""
-    user_id = request.session.get("user_id")
-    user = users.get_by_id(user_id) if user_id else None
+    user = compte_de_session(request)
     if user is None:
         if request.headers.get("HX-Request"):
             raise HTTPException(status_code=401, headers={"HX-Redirect": "/admin/login"})
         raise HTTPException(status_code=303, headers={"Location": "/admin/login"})
+    # Starlette ne renvoie le cookie (14 jours) que si la session change : sans cette ligne,
+    # l'application redemandait le mot de passe toutes les deux semaines même à qui l'ouvre
+    # chaque jour. Une écriture par jour d'usage suffit.
+    aujourdhui = int(time.time() // 86400)
+    if request.session.get("vu") != aujourdhui:
+        request.session["vu"] = aujourdhui
     request.state.user = user  # accessible dans les templates via request.state
     # La barre latérale affiche en permanence le contexte d'établissement : on le
     # résout ici une fois pour toutes plutôt que dans chaque route (SELECT par id sur

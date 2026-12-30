@@ -136,6 +136,7 @@ dans `.env` n'atteint le conteneur que si `docker-compose.yml` la liste.
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | les choix techniques, et pourquoi |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | mettre en production, sauvegarder, restaurer |
+| [docs/ANDROID.md](docs/ANDROID.md) | l'application Android et ses notifications |
 | [docs/VOXTRAL.md](docs/VOXTRAL.md) | les voix de Mistral |
 | [docs/TWILIO_SETUP.md](docs/TWILIO_SETUP.md) | brancher un numéro ; le renvoi en cas de panne |
 | [docs/SUPERVISION.md](docs/SUPERVISION.md) | les contrôles et l'alerte |

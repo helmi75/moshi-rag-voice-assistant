@@ -28,6 +28,7 @@ class User:
     role: str
     tenant_id: Optional[int]
     created_at: str
+    session_version: int = 1
 
     @property
     def is_superadmin(self) -> bool:
@@ -65,6 +66,7 @@ def _row_to_user(row) -> User:
         role=row["role"],
         tenant_id=row["tenant_id"],
         created_at=row["created_at"],
+        session_version=row["session_version"],
     )
 
 
@@ -108,11 +110,15 @@ def list_users(tenant_id: Optional[int] = None) -> list[User]:
 
 
 def update_password(user_id: int, new_password: str) -> None:
+    """Change le mot de passe ET ferme tout ce qui était ouvert avec l'ancien (ASSISTANTE-219) :
+    sessions et notifications. C'est le recours de qui a perdu son téléphone."""
+    empreinte = hash_password(new_password)
     with db.get_conn() as conn:
         conn.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
-            (hash_password(new_password), user_id),
+            "UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
+            (empreinte, user_id),
         )
+        conn.execute("DELETE FROM appareils WHERE user_id = ?", (user_id,))
 
 
 def delete_user(user_id: int) -> None:

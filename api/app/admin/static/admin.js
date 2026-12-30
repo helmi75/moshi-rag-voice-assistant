@@ -403,3 +403,80 @@ if (ecranCommandes) {
   });
   document.addEventListener("dragend", lacher);
 }
+
+// Application installée et notifications (ASSISTANTE-219). La permission se demande au toucher
+// du bouton, jamais à l'ouverture : un refus est définitif pour le navigateur.
+async function empreinteDe(adresse) {
+  const octets = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(adresse));
+  return [...new Uint8Array(octets)].map((o) => o.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
+
+async function preparerNotifications() {
+  const carte = document.getElementById("ce-telephone");
+  const formulaire = carte?.querySelector("form");
+  const dire = (texte) => { if (carte) carte.querySelector("[data-etat]").textContent = texte; };
+  if (!("serviceWorker" in navigator)) {
+    dire("Ce navigateur ne sait pas recevoir de notifications. Ouvrez Helmane avec Chrome.");
+    return;
+  }
+  await navigator.serviceWorker.register("/admin/sw.js", { scope: "/admin/" });
+  const service = await navigator.serviceWorker.ready;
+  if (!service.pushManager) {
+    dire("Sur iPhone, ajoutez d'abord Helmane à l'écran d'accueil, puis ouvrez-la depuis là.");
+    return;
+  }
+  const abonnement = await service.pushManager.getSubscription();
+  const empreinte = abonnement ? await empreinteDe(abonnement.endpoint) : null;
+
+  // La déconnexion dit au serveur quel téléphone cesse de recevoir.
+  const sortie = document.querySelector('form[action="/admin/logout"]');
+  if (sortie && empreinte) {
+    const champ = document.createElement("input");
+    Object.assign(champ, { type: "hidden", name: "appareil", value: empreinte });
+    sortie.append(champ);
+  }
+  if (!carte) return;
+
+  const ligne = empreinte && document.querySelector(`[data-appareil="${empreinte}"]`);
+  if (ligne) {
+    ligne.querySelector("[data-ici]").hidden = false;
+    dire("Les notifications sont activées ici.");
+    return;
+  }
+  if (Notification.permission === "denied") {
+    dire("Les notifications sont bloquées. Autorisez-les pour Helmane dans les réglages du téléphone, puis revenez ici.");
+    return;
+  }
+  dire("Les notifications ne sont pas activées ici.");
+  formulaire.hidden = false;
+  formulaire.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const bouton = formulaire.querySelector("button");
+    bouton.disabled = true;
+    try {
+      if (await Notification.requestPermission() !== "granted") {
+        dire("Vous avez refusé les notifications. Pour changer d'avis : réglages du téléphone, Helmane, Notifications.");
+        return;
+      }
+      // Un abonnement resté d'avant (déconnexion, clé changée) serait rendu tel quel.
+      await abonnement?.unsubscribe();
+      const brut = atob(carte.dataset.cle.replaceAll("-", "+").replaceAll("_", "/"));
+      const neuf = (await service.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: Uint8Array.from(brut, (c) => c.charCodeAt(0)),
+      })).toJSON();
+      formulaire.elements.adresse.value = neuf.endpoint;
+      formulaire.elements.cle.value = neuf.keys.p256dh;
+      formulaire.elements.secret.value = neuf.keys.auth;
+      formulaire.submit();
+    } catch {
+      dire("L'activation a échoué. Vérifiez le réseau, puis réessayez.");
+    } finally {
+      bouton.disabled = false;
+    }
+  });
+}
+preparerNotifications().catch(() => {
+  const etat = document.querySelector("#ce-telephone [data-etat]");
+  if (etat) etat.textContent = "Impossible de préparer les notifications. Rechargez la page.";
+});
