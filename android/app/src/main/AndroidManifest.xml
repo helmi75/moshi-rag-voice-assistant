@@ -11,6 +11,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:supportsRtl="true"
         android:theme="@style/Helmane">
 
@@ -65,6 +66,16 @@
         <activity
             android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
             android:exported="false" />
+
+        <!-- « Gérer l'espace » dans les réglages. La bibliothèque le cherche à chaque ouverture :
+             absent, l'application plante au lancement (vu sur un téléphone simulé, 30/12/2026). -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false">
+            <meta-data
+                android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL"
+                android:value="https://${hote}/admin/" />
+        </activity>
 
         <!-- Les notifications s'affichent au nom de Helmane, pas de Chrome. Chrome doit pouvoir
              joindre ce service ; la bibliothèque vérifie qui l'appelle. -->
