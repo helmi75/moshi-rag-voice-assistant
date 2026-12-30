@@ -73,6 +73,9 @@ class Tenant:
     # secours) ou « classique » (Deepgram, Gemini, voix Mistral). Réglé par le super-admin
     # seulement ; c'est voice/live.py:moteur qui tranche. None = aucun choix enregistré.
     moteur_voix: Optional[str] = None
+    # Qui parle sur la voix-à-voix : « marie » ou « tomas », choisi par le restaurateur
+    # (voice/personnages.py). None = Marie.
+    personnage: Optional[str] = None
     # SMS de confirmation au client (app/sms.py) : éteint par défaut, allumé par le
     # restaurateur, qui les paie (ASSISTANTE-198). `sms_expediteur`, réglé par le super-admin
     # seulement : vide = nom dérivé de celui du restaurant.
@@ -108,6 +111,7 @@ def _row_to_tenant(row) -> Tenant:
         notify_email=row["notify_email"],
         numero_secours=row["numero_secours"],
         moteur_voix=row["moteur_voix"],
+        personnage=row["personnage"],
         sms_actif=bool(row["sms_actif"]),
         sms_expediteur=row["sms_expediteur"],
         sms_plafond=row["sms_plafond"],
@@ -211,7 +215,7 @@ def update_tenant(tenant_id: int, **fields) -> Optional[Tenant]:
     conflit."""
     allowed = {"name", "business_type", "phone_number", "language", "greeting",
                "knowledge_base", "greeting_customized", "voice", "plan", "opening_hours",
-               "notify_email", "numero_secours", "moteur_voix",
+               "notify_email", "numero_secours", "moteur_voix", "personnage",
                "sms_actif", "sms_expediteur", "sms_plafond",
                "commandes_actives", "commandes_delai_min", "commandes_pause",
                "duree_table_min"}

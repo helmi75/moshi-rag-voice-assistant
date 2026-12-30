@@ -25,9 +25,9 @@ def resto(tmp_path, monkeypatch):
     tenants.delete_tenant(tenant.id)
 
 
-def _login(client):
+def _login(client, email="admin@test.local", mot_de_passe="test-admin-pass"):
     resp = client.post("/admin/login",
-                       data={"email": "admin@test.local", "password": "test-admin-pass"},
+                       data={"email": email, "password": mot_de_passe},
                        follow_redirects=False)
     assert resp.status_code == 303
     return client
@@ -189,7 +189,8 @@ class TestChoixDeVoix:
 
 class TestUnEtablissementSurLaVoixAVoix:
     """ASSISTANTE-133 : le client n'entend ni les voix du catalogue ni l'aperçu pré-rendu.
-    La page ne les propose donc pas, et ne nomme pas le moteur au restaurateur."""
+    La page ne les propose donc pas, et ne nomme pas le moteur au restaurateur. Elle propose
+    Marie ou Tomás (ASSISTANTE-220)."""
 
     @pytest.fixture()
     def en_direct(self, resto, monkeypatch):
@@ -197,9 +198,16 @@ class TestUnEtablissementSurLaVoixAVoix:
         tenants.update_tenant(resto.id, moteur_voix="gpt_live")
         return tenants.get_by_id(resto.id)
 
-    def test_la_page_montre_la_voix_par_defaut_sans_choix_ni_apercu(self, client, en_direct):
+    def _choisir(self, client, tenant_id, personnage):
+        return client.post(f"/admin/tenants/{tenant_id}/voice", data={"personnage": personnage},
+                           headers={"X-CSRF-Token": _csrf(client)}, follow_redirects=False)
+
+    def test_la_page_propose_marie_ou_tomas_sans_le_catalogue_ni_l_apercu(self, client, en_direct):
         page = _login(client).get(f"/admin/tenants/{en_direct.id}/voice").text.replace("&#39;", "'")
-        assert "Marie — voix par défaut" in page
+        assert 'value="marie" checked' in page and 'value="tomas"' in page
+        for extrait in ("voix-marie.mp3", "voix-tomas.mp3"):
+            assert client.get(f"/admin/static/{extrait}").status_code == 200, extrait
+            assert extrait in page
         assert 'name="voice"' not in page and "extrait.wav" not in page
         assert "greeting.wav" not in page and "Rendu de la voix en cours" not in page
         assert "Musique d'attente" not in page
@@ -223,11 +231,45 @@ class TestUnEtablissementSurLaVoixAVoix:
     def test_sans_cle_la_chaine_classique_sert_et_la_page_redevient_la_sienne(self, client, en_direct, monkeypatch):
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         page = _login(client).get(f"/admin/tenants/{en_direct.id}/voice").text
-        assert 'name="voice"' in page and "Marie — voix par défaut" not in page
+        assert 'name="voice"' in page and 'name="personnage"' not in page
 
     def test_un_etablissement_sur_la_chaine_classique_garde_son_choix(self, client, resto):
         page = _login(client).get(f"/admin/tenants/{resto.id}/voice").text
-        assert 'name="voice"' in page and "Marie — voix par défaut" not in page
+        assert 'name="voice"' in page and 'name="personnage"' not in page
+
+    def test_le_restaurateur_choisit_tomas_puis_revient_a_marie(self, client, en_direct):
+        users.create_user("patron-voix@test.local", "mot-de-passe-long", users.ROLE_RESTAURATEUR, en_direct.id)
+        _login(client, "patron-voix@test.local", "mot-de-passe-long")
+        assert self._choisir(client, en_direct.id, "tomas").status_code == 303
+        choisi = tenants.get_by_id(en_direct.id)
+        assert choisi.personnage == "tomas" and choisi.greeting == en_direct.greeting
+        page = client.get(f"/admin/tenants/{en_direct.id}/voice").text.replace("&#39;", "'")
+        assert 'value="tomas" checked' in page
+        assert "Je suis l'assistant vocal" in page, "le texte affiché est celui que Tomás prononce"
+        assert "GPT" not in page and "OpenAI" not in page
+        self._choisir(client, en_direct.id, "marie")
+        assert tenants.get_by_id(en_direct.id).personnage == "marie"
+
+    def test_un_restaurateur_ne_choisit_pas_la_voix_d_un_autre(self, client, en_direct):
+        autre = tenants.create_tenant("Voisin", f"+3364{id(object()) % 10_000_000:07d}")
+        users.create_user("voisin-voix@test.local", "mot-de-passe-long", users.ROLE_RESTAURATEUR, autre.id)
+        _login(client, "voisin-voix@test.local", "mot-de-passe-long")
+        assert self._choisir(client, en_direct.id, "tomas").status_code == 403
+        assert tenants.get_by_id(en_direct.id).personnage is None
+
+    def test_un_personnage_inconnu_ne_change_rien(self, client, en_direct):
+        _login(client)
+        self._choisir(client, en_direct.id, "tomas")
+        self._choisir(client, en_direct.id, "voice_forgee")
+        assert tenants.get_by_id(en_direct.id).personnage == "tomas"
+
+    def test_enregistrer_l_accueil_garde_tomas(self, client, en_direct):
+        _login(client)
+        self._choisir(client, en_direct.id, "tomas")
+        client.post(f"/admin/tenants/{en_direct.id}/voice", data={"greeting": "Bonjour, c'est Marie."},
+                    headers={"X-CSRF-Token": _csrf(client)})
+        assert tenants.get_by_id(en_direct.id).personnage == "tomas"
+        assert "Prénom à vérifier" in client.get(f"/admin/tenants/{en_direct.id}/voice").text
 
 
 class TestMusiqueDAttenteRetiree:

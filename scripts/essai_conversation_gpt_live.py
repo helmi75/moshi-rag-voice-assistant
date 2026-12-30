@@ -10,6 +10,7 @@ conteneur), `llm.run_tool` est le vrai.
     # 2. la conversation :
     python essai_conversation_gpt_live.py conversation
 
+`ESSAI_PERSONNAGE=tomas` : la ligne est tenue par Tomás (ASSISTANTE-220).
 `ESSAI_LANGUE=es` ou `it` : le même client, en espagnol ou en italien (ASSISTANTE-215).
 
 Dans un conteneur jetable dont `/app/app` est le code de la branche et `/out` un dossier
@@ -78,7 +79,7 @@ async def dire_les_repliques() -> None:
                                 + {"es": "espagnol", "it": "italien"}.get(LANGUE, "français")
                                 + ", et rien d'autre.",
                 "audio": {"format": {"type": "audio/pcmu", "rate": 8000}, "output": {"voice": "ash"}}}}))
-            demande, dernier, debut = False, None, time.monotonic()
+            demande, dernier, debut, redonnee = False, None, time.monotonic(), False
 
             async def silence():
                 while True:
@@ -89,6 +90,12 @@ async def dire_les_repliques() -> None:
             fond = None
             try:
                 while time.monotonic() - debut < 25:
+                    # Muette : la phrase lui est redonnée une fois (le 30/12/2026, le « oui » du
+                    # client n'a jamais été dit, et la réservation d'essai n'a pas pu aboutir).
+                    if demande and not texte and not redonnee and time.monotonic() - debut > 5:
+                        redonnee = True
+                        await ws.send(json.dumps({"type": "session.commentary.append", "event_id": "r2",
+                                                  "delegation_id": None, "content": phrase}))
                     try:
                         evt = json.loads(await asyncio.wait_for(ws.recv(), timeout=0.5))
                     except asyncio.TimeoutError:
@@ -269,6 +276,7 @@ async def converser() -> None:
     db.init_db()
     tenants.seed_demo_tenant()
     tenant = tenants.list_all()[0]
+    tenant = tenants.update_tenant(tenant.id, personnage=os.getenv("ESSAI_PERSONNAGE") or None)
     numero = "+33612345678"
     call_sid = f"CAESSAI{int(time.time())}"
     call_id = calls.start_call(call_sid, tenant.id, numero)
@@ -280,7 +288,7 @@ async def converser() -> None:
     if session is None:
         print("la session ne s'est pas ouverte")
         return
-    print(f"session ouverte en {time.monotonic() - t0:.2f} s — voix « {live.voix()} », "
+    print(f"session ouverte en {time.monotonic() - t0:.2f} s — voix « {live.voix_de(tenant_live)} », "
           f"arrière-plan {live.modele_arriere()}", flush=True)
 
     origine = live.Appel.__init__

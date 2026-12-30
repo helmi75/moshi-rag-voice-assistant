@@ -16,14 +16,14 @@
 <div class="split">
   <article class="card">
     <h2>Message d'accueil</h2>
-    <p class="card-sub">{% if voix_par_defaut_seule %}Dit par l'assistante dès qu'elle décroche.
+    <p class="card-sub">{% if voix_directe %}Dit dès que l'appel est décroché.
        {% else %}Joué instantanément au décroché (pré-rendu en voix IA).
        L'assistante enchaîne tout de suite : pas de mise en route, donc pas de
        musique d'attente.{% endif %}</p>
     <form method="post" action="/admin/tenants/{{ tenant.id }}/voice" style="margin-top: 1rem">
       <input type="hidden" name="csrf_token" value="{{ request.session.get('csrf', '') }}">
       <textarea name="greeting" rows="3" required>{{ tenant.greeting }}</textarea>
-      <button type="submit">{% if voix_par_defaut_seule %}Enregistrer{% else %}Enregistrer et re-rendre la voix{% endif %}</button>
+      <button type="submit">{% if voix_directe %}Enregistrer{% else %}Enregistrer et re-rendre la voix{% endif %}</button>
     </form>
     <div id="greeting-status">
       {% include "voice/_greeting_status.html" %}
@@ -33,10 +33,34 @@
   <div class="stack">
     <article class="card">
       <h2>Voix de l'assistant</h2>
-      {% if voix_par_defaut_seule %}
-      <p class="row-sub" style="margin-top: .7rem">Marie — voix par défaut</p>
-      <p class="card-sub" style="margin-top: .5rem">Le choix de la voix n'est pas proposé
-         pour cet établissement pour le moment.</p>
+      {% if voix_directe %}
+      <p class="card-sub">Écoutez, puis choisissez qui répond à vos clients. Le changement
+         vaut dès le prochain appel.</p>
+      <form method="post" action="/admin/tenants/{{ tenant.id }}/voice" style="margin-top: .9rem">
+        <input type="hidden" name="csrf_token" value="{{ request.session.get('csrf', '') }}">
+        <fieldset class="personnages">
+          <legend class="sr-only">Qui répond au téléphone</legend>
+          {% for p in personnages %}
+          <div class="personnage">
+            <label>
+              <input type="radio" name="personnage" value="{{ p.cle }}" {% if p.cle == personnage.cle %}checked{% endif %}>
+              <span><b>{{ p.nom }}</b>{% if p.cle == personnage.cle %} <span class="chip chip-good">Actuelle</span>{% endif %}<br>
+                <span class="card-sub">{{ p.description }}</span></span>
+            </label>
+            <audio controls preload="none" src="{{ statique(p.extrait) }}" aria-label="Écouter {{ p.nom }}"></audio>
+          </div>
+          {% endfor %}
+        </fieldset>
+        <button type="submit">Choisir cette voix</button>
+      </form>
+      {% if autre_prenom %}
+      <div class="callout" style="background: var(--app-warn-soft); margin-top: .8rem">
+        <b>Prénom à vérifier</b> Votre message d'accueil dit « {{ autre_prenom }} », mais c'est
+        {{ personnage.nom }} qui parle. Corrigez-le si besoin.
+      </div>
+      {% endif %}
+      <p class="card-sub" style="margin-top: .7rem">Extraits en qualité téléphone. En cas de
+         panne, une autre voix, de secours, prend l'appel.</p>
       {% else %}
       <p class="card-sub">Propre à cet établissement. Changer de voix regénère le message
          d'accueil&nbsp;: écoutez-le ci-contre pour entendre le rendu réel avant le

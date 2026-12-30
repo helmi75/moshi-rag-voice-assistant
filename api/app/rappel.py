@@ -195,9 +195,11 @@ def pour_la_demonstration(tenant: tenants.Tenant) -> tenants.Tenant:
     Sans SMS de confirmation (ASSISTANTE-154) : le visiteur essaie une réservation chez un
     vrai établissement, il ne reçoit pas un SMS payé, signé d'un restaurant où il n'ira pas.
     `rappel_du_site` le dit aussi quand `RAPPEL_ETABLISSEMENT` désigne une démonstration,
-    qui enverrait sans case cochée (ASSISTANTE-199)."""
+    qui enverrait sans case cochée (ASSISTANTE-199).
+    Toujours avec la voix de Marie : l'accueil dit « c'est Marie », même si l'établissement a
+    choisi Tomás pour sa propre ligne (ASSISTANTE-220)."""
     return replace(tenant, greeting=ACCUEIL.format(nom=tenant.name), sms_actif=0,
-                   rappel_du_site=True)
+                   rappel_du_site=True, personnage=None)
 
 
 # ---- Les plafonds ---------------------------------------------------------------------
