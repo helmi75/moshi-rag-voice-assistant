@@ -112,7 +112,7 @@ def chiffrer(clair: bytes, cle: str, secret: str, *, sel: Optional[bytes] = None
              ephemere: Optional[ec.EllipticCurvePrivateKey] = None) -> bytes:
     """RFC 8291 : lisible par ce seul appareil. `sel` et `ephemere` ne servent qu'au test."""
     sel = sel or os.urandom(16)
-    ephemere = ephemere or ec.generate_private_key(ec.SECP256R1())
+    ephemere = ephemere or ec.generate_private_key(ec.SECP256R1())  # nosemgrep: insufficient-ec-key-size — P-256 imposée par la RFC 8291
     a_lui, a_nous = _octets(cle), _point(ephemere.public_key())
     commun = ephemere.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), a_lui))
     matiere = _hkdf(_octets(secret), commun, b"WebPush: info\0" + a_lui + a_nous, 32)
@@ -218,5 +218,5 @@ async def notifier(tenant, evenement: str, donnees: dict) -> int:
 
 
 if __name__ == "__main__":
-    _neuve = ec.generate_private_key(ec.SECP256R1())
+    _neuve = ec.generate_private_key(ec.SECP256R1())  # nosemgrep: insufficient-ec-key-size — P-256 imposée par la RFC 8292
     print("PUSH_CLE_PRIVEE=" + _b64(_neuve.private_numbers().private_value.to_bytes(32, "big")))
