@@ -205,12 +205,16 @@ def _echec_de(motif: str) -> dict:
             "le": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
-def mettre_a_l_ecart(motif: str, tenant_id: Optional[int] = None) -> None:
+def mettre_a_l_ecart(motif: str, tenant_id: Optional[int] = None, voix_creee: bool = False) -> None:
     """GPT-Live vient d'échouer : la chaîne classique sert les appels qui suivent. Avec
-    `tenant_id`, ceux de cet établissement seulement — sauf si un autre l'est déjà."""
+    `tenant_id`, ceux de cet établissement seulement — sauf si un autre l'est déjà.
+    `voix_creee` : la session demandait une voix à nous (Tomás). Supprimée chez OpenAI, elle
+    serait refusée à tous ceux qui l'ont choisie, sans que Marie soit en cause : ces refus ne
+    comptent jamais pour un défaut commun (ASSISTANTE-220)."""
     if tenant_id is not None:
-        ailleurs = any(_frais(e) for autre, e in _echecs_propres.items() if autre != tenant_id)
-        _echecs_propres[tenant_id] = _echec_de(motif)
+        ailleurs = not voix_creee and any(
+            _frais(e) and not e["voix_creee"] for autre, e in _echecs_propres.items() if autre != tenant_id)
+        _echecs_propres[tenant_id] = {**_echec_de(motif), "voix_creee": voix_creee}
         if not ailleurs:
             logger.warning(f"[gpt-live] établissement {tenant_id} mis à l'écart "
                            f"{MISE_A_L_ECART_SECONDES:.0f} s ({motif}) : la chaîne classique sert ses appels")
@@ -470,7 +474,7 @@ async def ouvrir(tenant: Tenant, prompt_systeme: str, numero_connu: bool = True)
                 if _credit_en_cause(erreur):
                     _credit_refuse(motif)
                 else:
-                    mettre_a_l_ecart(motif, tenant.id)
+                    mettre_a_l_ecart(motif, tenant.id, voix_creee=isinstance(voix_de(tenant), dict))
                 break
         else:
             mettre_a_l_ecart("session trop longue à s'ouvrir")
@@ -1174,7 +1178,7 @@ async def run_live(websocket, session, stream_sid: str, call_sid: Optional[str],
     appel._debut = time.monotonic()      # le délai de relance court à partir de l'accueil demandé
     await session.send(_evenement("session.commentary.append", delegation_id=None,
                                   content=texte_accueil))
-    logger.info(f"[gpt-live] appel {call_sid} (établissement {tenant.id}) : voix « {voix()} », "
+    logger.info(f"[gpt-live] appel {call_sid} (établissement {tenant.id}) : voix « {personnages.de(tenant).voix_id or voix()} », "
                 f"arrière-plan {modele_arriere()}")
     taches = [asyncio.create_task(appel.ecouter_twilio()),
               asyncio.create_task(appel.ecouter_la_session())]

@@ -37,12 +37,14 @@ class Personnage:
     accent: str               # le paragraphe d'accent des consignes de la voix
     accent_langues: str       # l'accent dans les langues autres que le français
     homme: bool = False
+    graphies: tuple[str, ...] = ()  # comment un accueil peut écrire ce prénom
     voix_id: Optional[str] = None   # voix créée par description ; None = la voix du parc
 
 
 MARIE = Personnage(
     cle="marie", nom="Marie", description="Voix de femme, sans accent.",
-    extrait="voix-marie.mp3", accent=_ACCENT_MARIE, accent_langues=_LANGUES_MARIE)
+    extrait="voix-marie.mp3", accent=_ACCENT_MARIE, accent_langues=_LANGUES_MARIE,
+    graphies=("Marie",))
 
 # Voix créée le 30/12/2026 sur le compte OpenAI d'Helmane (« Cubain Tomás ») et choisie par
 # Helmi à l'écoute de six. L'identifiant n'est pas un secret : il ne sert qu'avec notre clé.
@@ -50,7 +52,7 @@ MARIE = Personnage(
 TOMAS = Personnage(
     cle="tomas", nom="Tomás", description="Voix d'homme, avec un fort accent cubain.",
     extrait="voix-tomas.mp3", accent=_ACCENT_TOMAS, accent_langues="en gardant ton accent cubain",
-    homme=True, voix_id="voice_6b34bdb4de9c8191b5d4f5e331eb1537")
+    homme=True, graphies=("Tomás", "Tomas", "Thomas"), voix_id="voice_6b34bdb4de9c8191b5d4f5e331eb1537")
 
 CATALOGUE = (MARIE, TOMAS)
 _PAR_CLE = {p.cle: p for p in CATALOGUE}

@@ -271,6 +271,11 @@ class TestUnEtablissementSurLaVoixAVoix:
         assert tenants.get_by_id(en_direct.id).personnage == "tomas"
         assert "Prénom à vérifier" in client.get(f"/admin/tenants/{en_direct.id}/voice").text
 
+    @pytest.mark.parametrize("graphie", ["Tomás", "Tomas", "Thomas"])
+    def test_marie_qui_dit_s_appeler_tomas_est_signalee(self, client, en_direct, graphie):
+        tenants.update_tenant(en_direct.id, greeting=f"Bonjour, c'est {graphie}.")
+        assert "Prénom à vérifier" in _login(client).get(f"/admin/tenants/{en_direct.id}/voice").text
+
 
 class TestMusiqueDAttenteRetiree:
     def test_les_routes_d_envoi_n_existent_plus(self, client, resto):

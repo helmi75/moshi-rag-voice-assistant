@@ -74,7 +74,7 @@ def _page(request: Request, tenant, error: Optional[str] = None, status_code: in
             # Un accueil qui dit un autre prénom que la voix : on le signale, on n'y touche pas.
             "autre_prenom": next((p.nom for p in personnages.CATALOGUE
                                   if p is not personnages.de(tenant)
-                                  and re.search(rf"\b{p.nom}\b", tenant.greeting or "", re.IGNORECASE)), None),
+                                  and re.search(rf"\b(?:{'|'.join(p.graphies)})\b", tenant.greeting or "", re.IGNORECASE)), None),
             "error": error,
         },
         status_code=status_code,
