@@ -238,12 +238,14 @@ def nombre_dit(texte: str, total: int) -> bool:
 _COMMUNS = {"pizza", "menu", "plat", "maison", "avec", "sauce"}
 
 
-def plats_dits(texte: str, plats: list[str]) -> bool:
-    """Chaque plat a-t-il été nommé ? Au début du mot près : « margheritas », « Marguerita »."""
+def plats_dits(texte: str, plats: list) -> bool:
+    """Chaque plat a-t-il été nommé ? Au début du mot près : « margheritas », « Marguerita ».
+    Un plat qui a plusieurs noms (« Soda 33 cl », ou « Coca cola ») est un tuple : un seul suffit."""
     dits = _mots(texte)
-    for plat in plats:
+
+    def nomme(plat: str) -> bool:
         mots = [m for m in _mots(plat) if len(m) > 1]
         distinctifs = [m for m in mots if len(m) >= 4 and m not in _COMMUNS] or mots
-        if distinctifs and not any(d.startswith(m[:4]) for m in distinctifs for d in dits):
-            return False
-    return True
+        return not distinctifs or any(d.startswith(m[:4]) for m in distinctifs for d in dits)
+
+    return all(any(map(nomme, (plat,) if isinstance(plat, str) else plat)) for plat in plats)

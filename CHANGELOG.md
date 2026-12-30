@@ -7,6 +7,17 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Commandes à emporter refusées malgré le oui du client (30/12/2026, ASSISTANTE-222)
+
+### Corrigé
+- Un article qui se dit par son choix (« Soda 33 cl », choix « Coca cola ») faisait refuser toute la
+  commande : le serveur attendait le mot « soda », la voix disait « un Coca ». Le choix compte
+  maintenant comme un nom de l'article ; une cuisson, un supplément ou la boisson d'un menu, non.
+- « Sobre la una y veinte », « verso l'una » : l'heure d'une heure de l'après-midi est reconnue.
+- Quand le serveur refuse faute d'accord reconnu, l'assistante repose le récapitulatif au lieu de
+  dire que la commande n'a pas pu être enregistrée. Même chose pour une table.
+- L'assistante garde les noms de la carte dans son récapitulatif, sans les traduire.
+
 ## Non publiée — Six voix cubaines au choix, plus proches de la page d'écoute (30/12/2026, ASSISTANTE-221)
 
 ### Ajouté

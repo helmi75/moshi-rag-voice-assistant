@@ -356,6 +356,40 @@ class TestAccord:
         # Le premier « Avec un tiramisu » répond au récapitulatif : c'est le nouveau qui compte.
         assert _creer(pizzeria, echanges=suite, items=DEUX + [{"dish": "Tiramisu", "quantity": 1}])["status"] == "confirmed"
 
+    COCA = [{"dish": "Soda 33 cl", "quantity": 1, "options": ["Coca cola"]}]
+    SODAS = "Soda : Coca cola ; Fanta"
+
+    @pytest.mark.parametrize("dit,passe", [
+        ("un Coca", True), ("un Coca-Cola de trente-trois centilitres", True), ("un soda", True),
+        ("un Fanta", False), ("une limonade", False)])
+    def test_un_article_se_nomme_aussi_par_le_choix_du_client(self, pizzeria, dit, passe):
+        """Appels 349 et 350, le 30/12/2026 : l'article s'appelle « Soda 33 cl », choix « Coca
+        cola ». Personne ne dit « un soda » : la commande était refusée malgré le oui du client."""
+        _plat(pizzeria, "Soda 33 cl", "3,50", "Boissons", self.SODAS)
+        recap = (f"Perfecto, je récapitule : deux Margherita et {dit}, vingt-six euros cinquante, au nom de "
+                 "Durand, prêt vers dix-neuf heures trente-cinq, c'est bien ça ?")
+        rendu = _creer(pizzeria, items=DEUX + self.COCA, echanges=_dit(
+            ("A", recap), ("C", "C'est bien ça, oui"), ("A", "Un momentito. J'enregistre ça maintenant.")))
+        assert (rendu.get("status") == "confirmed") is passe
+
+    def test_ni_une_cuisson_ni_la_boisson_d_un_menu_ne_nomment_le_plat(self, pizzeria):
+        _plat(pizzeria, "Soda 33 cl", "3,50", "Boissons", self.SODAS + "\nGlace : avec glace")
+        _plat(pizzeria, "Menu boisson", "15", "Boissons", "Boisson : Coca cola ; Fanta")
+        articles = carte.lister(pizzeria.id)
+        noms = {nom: carte.noms_dits(articles, {"nom": nom, "options": options}) for nom, options in (
+            ("Burger", "saignant, bacon"), ("Menu boisson", "Coca cola"), ("Soda 33 cl", "Coca cola, avec glace"))}
+        assert noms == {"Burger": ("Burger",), "Menu boisson": ("Menu boisson",),
+                        "Soda 33 cl": ("Soda 33 cl", "Coca cola")}
+
+    def test_l_appel_351_en_espagnol(self, pizzeria, horloge_fixe):
+        """Le récapitulatif de l'appel, avec les plats de la carte d'ici : « sobre la una y veinte »."""
+        horloge_fixe(12, 55)
+        _plat(pizzeria, "Soda 33 cl", "3,50", "Boissons", self.SODAS)
+        echanges = _dit(("A", "Repaso: dos margheritas"), ("C", "Vale"), (
+            "A", ", y una Coca-Cola de treinta y tres centilitros, veintiséis euros con cincuenta, a nombre de "
+            "Durand, listo sobre la una y veinte, ¿está bien así?"), ("C", "Muy bien"))
+        assert _creer(pizzeria, items=DEUX + self.COCA, time="13:20", echanges=echanges)["status"] == "confirmed"
+
     @pytest.mark.parametrize("mot", ["Comment", "Comment ?", "Pardon, j'ai pas compris", "Allô ?", "Euh… quoi ?",
                                      "Vous pouvez répéter s'il vous plaît ?", "Sorry, what?",
                                      "Est-ce que vous pouvez répéter ?", "Vous pouvez redire ?", "Comment ça ?",
@@ -499,6 +533,9 @@ class TestAnnonce:
 
 
 class TestGptLive:
+    REPOSE = ("Rien n'est enregistré. Ne dis surtout pas que c'est fait. Pose cette seule question au client, "
+              f"dans sa langue : « {TestAccord.RECAP[1]} » Quand il aura répondu oui, confie de nouveau ce travail.")
+
     def _appel(self, tenant, envoyes):
         class Session:
             async def send(self, message):
@@ -518,6 +555,42 @@ class TestGptLive:
         asyncio.run(appel._enregistrer_apres_reprise({"outils": []}))
         assert envoyes == [TestAccord.RECAP[1]]
         assert appel._refus_d_accord is not None
+
+    def test_un_refus_annonce_comme_fait_repose_la_question(self, pizzeria):
+        """Appel 351, le 30/12/2026, en espagnol : la soupe avait été traduite, le serveur a refusé, le
+        cerveau a rendu « C'est enregistré », et la voix a fait rappeler le client. Elle redit le
+        récapitulatif, et la réponse suffit alors, dans toutes les langues."""
+        envoyes: list = []
+        appel = self._appel(pizzeria, envoyes)
+        commande = {"items": DEUX, "customer_name": "Durand", "time": "19:35"}
+
+        async def raisonner(durees=None):
+            await appel._executer("create_order", commande, "")
+            return "C'est enregistré, à tout à l'heure. Vous réglez sur place."
+
+        appel._raisonner = raisonner
+        asyncio.run(appel._travail_delegue("d1"))
+        assert envoyes == [self.REPOSE] and appel.delegations[0]["dementi"] is True
+        for role, texte in (("assistant", "Repaso: dos pizzas, veintitrés euros, a nombre de Durand, ¿está bien?"),
+                            ("user", "Sí, muy bien")):
+            appel._noter_fragment(role, {"delta": texte})
+        asyncio.run(appel._travail_delegue("d2"))
+        assert [c["customer_name"] for c in commandes.a_l_ecran(pizzeria.id)] == ["Durand"]
+        assert "C'est enregistré" in envoyes[1]
+
+    def test_la_question_n_est_reposee_qu_une_fois(self, pizzeria):
+        envoyes: list = []
+        appel = self._appel(pizzeria, envoyes)
+
+        async def raisonner(durees=None):
+            await appel._executer("create_order", {"items": DEUX, "customer_name": "Durand", "time": "19:35"}, "")
+            return "C'est enregistré."
+
+        appel._raisonner = raisonner
+        for travail in ("d1", "d2"):
+            asyncio.run(appel._travail_delegue(travail))
+        assert envoyes[0] == self.REPOSE and "n'a pas pu être enregistrée" in envoyes[1]
+        assert commandes.a_l_ecran(pizzeria.id) == []
 
     def test_les_constats_parlent_de_commande(self, pizzeria):
         appel = self._appel(pizzeria, [])

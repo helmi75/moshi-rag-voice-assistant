@@ -203,6 +203,15 @@ GARDE_FOUS = [
         panne="le client dirait oui à un autre montant que celui enregistré",
     ),
     GardeFou(
+        nom="Commande au téléphone : la boisson d'un menu ne vaut pas le nom du menu",
+        fichier="api/app/carte.py",
+        avant='    if article is None or nom & _COMPOSE:',
+        apres='    if article is None:',
+        tests=["test_commande_vocale.py"],
+        k="ne_nomment_le_plat",
+        panne="« un steak et un Coca » vaudrait accord pour un menu que le client n'a pas entendu nommer",
+    ),
+    GardeFou(
         nom="Commande au téléphone : refusée si l'option est éteinte",
         fichier="api/app/a_emporter.py",
         avant='    if not tenant.commandes_actives:\n        return _refus(',

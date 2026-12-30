@@ -740,7 +740,7 @@ class Appel:
             else:
                 texte = ("Le travail demandé n'a pas pu être fait. Dis-le simplement au client, sans "
                          "inventer de raison, et propose-lui de rappeler dans quelques minutes.")
-        dementi = self._dementi(texte)
+        dementi = self._dementi(texte, deja)
         refus = [f"{o['nom']} : {motif[:200]}" for o in self.outils_appeles[deja:]
                  if (motif := llm.motif_de_refus(o["resultat"]))]
         self.delegations.append({
@@ -767,7 +767,20 @@ class Appel:
         return [o["nom"] for o in self.outils_appeles[deja:] if o["nom"] == "stop_recording"
                 and '"recording_stopped"' in str(o.get("resultat") or "")]
 
-    def _dementi(self, texte: str) -> Optional[str]:
+    def _question_refusee(self, deja: int) -> Optional[str]:
+        """Le récapitulatif à dire quand ce travail s'est vu refuser l'écriture faute d'accord
+        reconnu : c'est une question à poser, pas une panne à annoncer."""
+        refusee = next((o for o in reversed(self.outils_appeles[deja:])
+                        if o["nom"] in ("create_reservation", "create_order")
+                        and accord.est_un_refus(o["resultat"])), None)
+        if refusee is None:
+            return None
+        if refusee["nom"] == "create_order":
+            # Le total est celui du serveur : lui seul sait écrire ce récapitulatif.
+            return json.loads(refusee["resultat"])["recapitulatif"]
+        return accord.question(refusee["arguments"])
+
+    def _dementi(self, texte: str, deja: Optional[int] = None) -> Optional[str]:
         """Le cerveau rend « c'est enregistré » alors qu'aucun outil n'a rien enregistré de
         tout l'appel : ce n'est pas donné à dire. Le serveur sait ce qui est écrit, le
         modèle le suppose (ASSISTANTE-137, appel 265 du 08/10/2026)."""
@@ -777,6 +790,12 @@ class Appel:
             # Deuxième fois dans le même appel : on ne tourne pas en rond avec le client.
             return (f"{self._quoi} n'a pas pu être enregistrée. Dis-le simplement au client, sans "
                     "inventer de raison, et propose-lui de rappeler dans quelques minutes.")
+        # Appels 349 à 351, 30/12/2026 : « tu l'enregistres maintenant » après un refus d'accord
+        # refaisait le même appel, refusé de même, et le client était prié de rappeler.
+        question = self._question_refusee(deja) if deja is not None else None
+        if question:
+            return ("Rien n'est enregistré. Ne dis surtout pas que c'est fait. Pose cette seule question au "
+                    f"client, dans sa langue : « {question} » Quand il aura répondu oui, confie de nouveau ce travail.")
         return (f"Rien n'a été enregistré : {self._quoi[0].lower() + self._quoi[1:]} n'existe pas encore. Ne dis surtout pas "
                 "qu'elle est faite. Dis au client que tu l'enregistres maintenant, et confie de "
                 "nouveau ce travail.")
@@ -856,16 +875,7 @@ class Appel:
             await self._dire(_C_EST_BIEN_NOTE)
             return
         # Refusée faute de récapitulatif reconnu : poser la question, pas « rappelez ».
-        refusee = next((o for o in reversed(self.outils_appeles[deja:])
-                        if o["nom"] in ("create_reservation", "create_order")
-                        and accord.est_un_refus(o["resultat"])), None)
-        if refusee is None:
-            await self._dire(_PAS_PU_ENREGISTRER)
-        elif refusee["nom"] == "create_order":
-            # Le total est celui du serveur : lui seul sait écrire ce récapitulatif.
-            await self._dire(json.loads(refusee["resultat"])["recapitulatif"])
-        else:
-            await self._dire(accord.question(refusee["arguments"]))
+        await self._dire(self._question_refusee(deja) or _PAS_PU_ENREGISTRER)
 
     async def _dire(self, texte: str) -> None:
         await self.session.send(_evenement("session.commentary.append", delegation_id=None,
