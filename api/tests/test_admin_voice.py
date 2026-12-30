@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app import tenants, users
 from app.main import app
 from app.voice import greeting as greeting_mod
-from app.voice import voices
+from app.voice import personnages, voices
 
 
 @pytest.fixture()
@@ -205,7 +205,7 @@ class TestUnEtablissementSurLaVoixAVoix:
     def test_la_page_propose_marie_ou_tomas_sans_le_catalogue_ni_l_apercu(self, client, en_direct):
         page = _login(client).get(f"/admin/tenants/{en_direct.id}/voice").text.replace("&#39;", "'")
         assert 'value="marie" checked' in page and 'value="tomas"' in page
-        for extrait in ("voix-marie.mp3", "voix-tomas.mp3"):
+        for extrait in [p.extrait for p in personnages.CATALOGUE]:
             assert client.get(f"/admin/static/{extrait}").status_code == 200, extrait
             assert extrait in page
         assert 'name="voice"' not in page and "extrait.wav" not in page

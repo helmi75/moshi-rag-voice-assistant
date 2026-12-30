@@ -2,6 +2,7 @@
 d'information s'accordent, et rien ne change pour qui n'a rien choisi."""
 import asyncio
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -34,7 +35,7 @@ def test_sans_choix_marie_garde_sa_voix_et_ses_consignes(tenant, monkeypatch):
             "anglophone. Débit posé.\nAprès une question, tais-toi") in consignes
     assert ("dès sa première phrase, avec l'accent d'une personne dont c'est la langue\nmaternelle, et "
             "garde-la jusqu'à la fin") in consignes
-    assert "cubain" not in consignes.lower()
+    assert "cubain" not in consignes.lower() and consignes.startswith("PROMPT")
 
 
 def test_tomas_a_sa_voix_et_n_est_pas_prie_de_parler_comme_une_parisienne(tomas):
@@ -46,9 +47,33 @@ def test_tomas_a_sa_voix_et_n_est_pas_prie_de_parler_comme_une_parisienne(tomas)
     assert "DÉLÈGUE" in consignes and "Après une question, tais-toi" in consignes
 
 
-@pytest.mark.parametrize("cle", [None, "marie", "tomas"])
+@pytest.mark.parametrize("cle", [None, *(p.cle for p in personnages.CATALOGUE)])
 def test_aucun_repere_de_gabarit_ne_part_au_modele(tenant, cle):
     assert "<<" not in live.configuration(replace(tenant, personnage=cle), "PROMPT")["instructions"]
+
+
+CUBAINS = [p for p in personnages.CATALOGUE if p is not personnages.MARIE]
+
+
+@pytest.mark.parametrize("qui", CUBAINS, ids=lambda p: p.cle)
+def test_la_description_de_la_voix_ouvre_les_consignes_et_l_accent_les_ferme(tenant, qui):
+    """Le 30/12/2026, Tomás n'avait au téléphone ni la hauteur ni l'accent de la page d'écoute :
+    sa description manquait, et l'accent se perdait au milieu des règles."""
+    avec_commandes = replace(tenant, personnage=qui.cle, commandes_actives=True)
+    for etablissement in (replace(tenant, personnage=qui.cle), avec_commandes):
+        session = live.configuration(etablissement, "Tu es l'assistante téléphonique de « X ».")
+        consignes = session["instructions"]
+        assert session["audio"]["output"]["voice"] == {"id": qui.voix_id}
+        assert consignes.startswith(qui.ouverture) and "Voice: Accent: extremely strong" in qui.ouverture
+        assert consignes.endswith(qui.rappel) and "sans accent est une ERREUR" in qui.rappel
+        assert "Tu es l'assistant téléphonique" in consignes and "l'assistante téléphonique" not in consignes
+
+
+def test_chaque_personnage_a_sa_voix_sa_cle_et_son_extrait():
+    for champ in ("cle", "nom", "extrait", "voix_id", "ouverture"):
+        assert len({getattr(p, champ) for p in personnages.CATALOGUE}) == 7, champ
+    statiques = Path(live.__file__).parents[1] / "admin" / "static"
+    assert all((statiques / p.extrait).stat().st_size > 10_000 for p in personnages.CATALOGUE)
 
 
 def test_une_valeur_disparue_du_catalogue_rend_marie(tenant):
@@ -61,7 +86,22 @@ def test_tomas_se_presente_au_masculin_et_informe_autant(tomas, monkeypatch, enr
     monkeypatch.setenv("ENREGISTREMENT_APPELS", enregistre)
     dit = live.accueil(tomas)
     assert "assistant vocal" in dit and "assistante" not in dit
-    assert dit == rgpd.accueil(tomas).replace("l'assistante vocale", "l'assistant vocal")
+    assert dit == "¡Hola, buenas! " + rgpd.accueil(tomas).replace("l'assistante vocale", "l'assistant vocal")
+
+
+@pytest.mark.parametrize("accueil", ["Holà, Le Test.", "¡Hola! Le Test.", "Hola buenas, Le Test.", "Le Test."])
+def test_une_voix_cubaine_ouvre_en_espagnol_une_seule_fois(tomas, accueil):
+    """Les premiers mots posent l'accent : « Bonjour » d'abord, et la voix parle comme un Français."""
+    dit = live.accueil(replace(tomas, greeting=accueil))
+    assert dit.startswith("¡Hola, buenas! Le Test. ") and dit.lower().count("hol") == 1
+
+
+def test_marie_ne_dit_pas_hola(tenant):
+    assert live.accueil(tenant) == rgpd.accueil(tenant)
+
+
+def test_un_restaurant_qui_s_appelle_holanda_garde_son_nom(tomas):
+    assert "Holanda" in live.accueil(replace(tomas, greeting="Holanda, bonjour."))
 
 
 def test_la_voix_de_secours_reste_au_feminin(tomas):
