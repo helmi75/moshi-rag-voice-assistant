@@ -252,6 +252,13 @@ toute page, route, gabarit, style ou script** : il porte les règles de sécurit
 motifs d'interface, les pièges connus et la façon de vérifier un rendu. Le skill
 `dataviz` avant un graphique.
 
+### Application Android (`android/`, `docs/ANDROID.md`)
+
+Une coque sans code qui ouvre l'admin (« Trusted Web Activity »), construite par
+`.github/workflows/android.yml`. `pousser.py` envoie les notifications (Web Push) depuis
+`notifications.planifier`, à côté de l'e-mail : jamais un nom, un numéro ni un propos de client,
+elles s'affichent sur un écran verrouillé. `static/sw.js` ne garde aucune page.
+
 ### Coûts, supervision, RGPD
 
 - `calls.py` chiffre chaque appel à sa clôture, poste par poste (tarifs `COST_*`) ; la

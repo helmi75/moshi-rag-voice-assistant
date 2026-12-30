@@ -201,7 +201,7 @@ class TestLAdminNeBloquePasLaBoucle:
                          f"/admin/tenants/{t}/reservations/{resa['id']}",
                          f"/admin/tenants/{t}/greeting/status", "/admin/contacts",
                          "/admin/demos", f"/admin/demos/{demo}", f"/admin/demos/{demo}/suivi",
-                         "/admin/recettes", f"/admin/recettes/{recette}",
+                         "/admin/recettes", f"/admin/recettes/{recette}", "/admin/compte",
                          f"/admin/tenants/{t}/carte", f"/admin/tenants/{t}/carte/nouveau",
                          f"/admin/tenants/{t}/commandes", f"/admin/tenants/{t}/commandes/_tableau",
                          f"/admin/tenants/{t}/salle", f"/admin/tenants/{t}/salle/_plan",

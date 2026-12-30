@@ -126,6 +126,11 @@ services:
       # Alertes poussées sur Telegram (api/app/telegram.py). Vides : rien ne part.
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
       TELEGRAM_CHAT_ID: "${TELEGRAM_CHAT_ID:-}"
+      # Application Android (docs/ANDROID.md). Sans PUSH_CLE_PRIVEE : pas de notifications,
+      # la page est masquée. Sans ANDROID_EMPREINTES : l'application garde la barre d'adresse.
+      PUSH_CLE_PRIVEE: "${PUSH_CLE_PRIVEE:-}"
+      ANDROID_PAQUET: "${ANDROID_PAQUET:-fr.helmane.app}"
+      ANDROID_EMPREINTES: "${ANDROID_EMPREINTES:-}"
       # Erreurs remontées à Sentry (ASSISTANTE-163) ; sans DSN, rien ne part.
       SENTRY_DSN: "${SENTRY_DSN:-}"
       SENTRY_ENVIRONMENT: "${SENTRY_ENVIRONMENT:-}"

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 from loguru import logger
 
-from .. import db, users
+from .. import appareils, db, users
 from . import deps, throttle
 
 router = APIRouter()
@@ -13,8 +13,12 @@ router = APIRouter()
 
 @router.get("/admin/login")
 async def login_page(request: Request):
-    if request.session.get("user_id"):
+    if await db.hors_boucle(deps.compte_de_session, request):
         return RedirectResponse("/admin/", status_code=303)
+    # Une session refusée (mot de passe changé, compte supprimé) renvoyait ici, qui renvoyait
+    # à l'accueil : une boucle sans fin.
+    if request.session.get("user_id"):
+        request.session.clear()
     deps.ensure_csrf(request)
     return deps.templates.TemplateResponse(request, "login.html", {"error": None})
 
@@ -55,13 +59,15 @@ async def login_submit(request: Request, email: str = Form(...), password: str =
         )
     throttle.reinitialiser(request)
     logger.info(f"admin: connexion de {user.email} depuis {throttle.adresse(request)}")
-    request.session.clear()
-    request.session["user_id"] = user.id
-    deps.ensure_csrf(request)
+    deps.ouvrir_session(request, user)
     return RedirectResponse("/admin/", status_code=303)
 
 
 @router.post("/admin/logout", dependencies=[Depends(deps.verify_csrf)])
-async def logout(request: Request):
+async def logout(request: Request, appareil: str = Form("")):
+    # Un téléphone déconnecté ne doit plus rien recevoir ; admin.js dit lequel c'est.
+    user = await db.hors_boucle(deps.compte_de_session, request)
+    if user is not None and appareil:
+        await db.hors_boucle(appareils.retirer_empreinte, user.id, appareil)
     request.session.clear()
     return RedirectResponse("/admin/login", status_code=303)

@@ -1019,3 +1019,11 @@ body.plein-ecran .main { max-width: none; padding: 1rem 1.25rem; }
 .salle-champs label { font-size: .85rem; }
 @media (max-width: 1100px) { .salle-colonnes { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) { .salle-dessin { height: 20rem; } }
+
+/* Notifications (ASSISTANTE-219) */
+.appareil { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; padding: .75rem 0; }
+.appareil + .appareil { border-top: 1px solid var(--app-border); }
+.appareil-actions { display: flex; gap: .5rem; }
+.appareil-actions form, .appareil-actions button { margin: 0; }
+#ce-telephone { margin-bottom: .9rem; }
+#ce-telephone form { margin: .9rem 0 0; }

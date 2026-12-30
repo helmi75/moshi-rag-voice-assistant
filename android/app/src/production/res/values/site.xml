@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Helmane</string>
+    <!-- L'autre moitié est servie par le site : /.well-known/assetlinks.json -->
+    <string name="lien_du_site" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://app.helmane.fr\"}}]</string>
+</resources>

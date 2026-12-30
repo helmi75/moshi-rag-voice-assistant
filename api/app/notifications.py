@@ -33,7 +33,7 @@ from typing import Optional
 
 from loguru import logger
 
-from . import db, horloge, placement, taches, telegram, tenants, users
+from . import db, horloge, placement, pousser, taches, telegram, tenants, users
 
 EVENEMENTS = ("reservation_creee", "reservation_modifiee", "reservation_annulee", "message_pris",
               "message_vocal", "annonce_sans_trace")
@@ -314,7 +314,11 @@ async def envoyer(adresses: list[str], sujet: str, corps: str) -> bool:
 
 def planifier(tenant, evenement: str, donnees: dict) -> Optional[asyncio.Task]:
     """Ce que `run_tool` appelle : lance l'envoi en tâche de fond et rend la main tout de
-    suite. Rien n'est lancé si le SMTP n'est pas configuré."""
+    suite. L'e-mail et la notification du téléphone sont deux tâches : l'un éteint ou en panne
+    ne retient pas l'autre. Rend la tâche de l'e-mail, None si le SMTP n'est pas configuré."""
+    if pousser.actif():
+        taches.lancer(pousser.notifier(tenant, evenement, donnees),
+                      nom=f"notification {evenement} → {tenant.name}")
     if not actif():
         return None
     return taches.lancer(notifier(tenant, evenement, donnees),

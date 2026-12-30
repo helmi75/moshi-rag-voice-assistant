@@ -1,0 +1,56 @@
+plugins { id 'com.android.application' }
+
+// La clé de signature n'est jamais dans le dépôt, qui est public (docs/ANDROID.md).
+def fichierCle = System.getenv('ANDROID_CLE_FICHIER')
+
+android {
+    namespace = 'fr.helmane.app'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'fr.helmane.app'
+        minSdk = 26
+        targetSdk = 36          // exigé par Google Play pour une nouvelle application
+        versionCode = 1         // à augmenter à chaque envoi au Play Store
+        versionName = '1.0.0'
+    }
+
+    flavorDimensions = ['serveur']
+    productFlavors {
+        production {
+            dimension = 'serveur'
+            manifestPlaceholders = [hote: 'app.helmane.fr']
+        }
+        // S'installe à côté de l'autre : essayer sans toucher aux vraies réservations.
+        preproduction {
+            dimension = 'serveur'
+            applicationIdSuffix = '.preprod'
+            manifestPlaceholders = [hote: 'preprod.helmane.fr']
+        }
+    }
+
+
+    signingConfigs {
+        if (fichierCle) {
+            helmane {
+                storeFile = file(fichierCle)
+                storePassword = System.getenv('ANDROID_CLE_MOT_DE_PASSE')
+                keyAlias = 'helmane'
+                keyPassword = System.getenv('ANDROID_CLE_MOT_DE_PASSE')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (fichierCle) signingConfig = signingConfigs.helmane
+        }
+    }
+    lint { abortOnError = true }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

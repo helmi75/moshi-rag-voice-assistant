@@ -25,7 +25,7 @@ from sentry_sdk.integrations.loguru import LoguruIntegration
 # Un numéro : un « + » facultatif, puis au moins neuf chiffres séparés ou non par des
 # espaces, points ou tirets.
 _NUMERO = re.compile(r"\+?\d[\d .-]{7,}\d")
-_NOMS_SECRETS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "DSN", "AUTH")
+_NOMS_SECRETS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "DSN", "AUTH", "CLE_PRIVEE")
 _LONGUEUR_MINI_SECRET = 6  # une valeur plus courte (« 1 », « on ») effacerait n'importe quoi
 
 

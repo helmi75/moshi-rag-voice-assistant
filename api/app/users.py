@@ -8,6 +8,7 @@ appeler verify_password/hash_password via asyncio.to_thread pour ne pas geler
 l'event loop qui sert les appels vocaux en parallèle.
 """
 import os
+import secrets
 from dataclasses import dataclass
 from typing import Optional
 
@@ -28,6 +29,7 @@ class User:
     role: str
     tenant_id: Optional[int]
     created_at: str
+    session_version: int = 1
 
     @property
     def is_superadmin(self) -> bool:
@@ -65,6 +67,7 @@ def _row_to_user(row) -> User:
         role=row["role"],
         tenant_id=row["tenant_id"],
         created_at=row["created_at"],
+        session_version=row["session_version"],
     )
 
 
@@ -89,8 +92,10 @@ def create_user(email: str, password: str, role: str, tenant_id: Optional[int] =
         raise ValueError("un restaurateur doit être rattaché à un tenant")
     with db.get_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO users (email, password_hash, role, tenant_id) VALUES (?, ?, ?, ?)",
-            (email.strip().lower(), hash_password(password), role, tenant_id),
+            "INSERT INTO users (email, password_hash, role, tenant_id, session_version) VALUES (?, ?, ?, ?, ?)",
+            # SQLite redonne l'identifiant du dernier compte supprimé : avec une version qui
+            # repart de 1, le cookie de l'ancien ouvrirait le compte du nouveau.
+            (email.strip().lower(), hash_password(password), role, tenant_id, secrets.randbelow(2**40) + 2),
         )
         row = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
     return _row_to_user(row)
@@ -108,11 +113,15 @@ def list_users(tenant_id: Optional[int] = None) -> list[User]:
 
 
 def update_password(user_id: int, new_password: str) -> None:
+    """Change le mot de passe ET ferme tout ce qui était ouvert avec l'ancien (ASSISTANTE-219) :
+    sessions et notifications. C'est le recours de qui a perdu son téléphone."""
+    empreinte = hash_password(new_password)
     with db.get_conn() as conn:
         conn.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
-            (hash_password(new_password), user_id),
+            "UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
+            (empreinte, user_id),
         )
+        conn.execute("DELETE FROM appareils WHERE user_id = ?", (user_id,))
 
 
 def delete_user(user_id: int) -> None:

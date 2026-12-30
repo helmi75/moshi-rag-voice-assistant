@@ -1,0 +1,105 @@
+name: Android
+
+# L'application Android (ASSISTANTE-219, docs/ANDROID.md). Construite ici : le SDK d'Android
+# est déjà sur les machines de GitHub, il n'est pas installé chez nous.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["android/**", ".github/workflows/android.yml", "scripts/essai_android.sh"]
+  workflow_dispatch:   # la version signée, à la main
+
+permissions: {}
+
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Analyse et versions d'essai
+        run: gradle --no-daemon lintProductionRelease assembleDebug
+
+      # Lu dans le fichier construit, pas dans les sources.
+      - name: Bon serveur, bon nom, bonne version d'Android ?
+        run: |
+          outil=$(ls -d "$ANDROID_HOME"/build-tools/36.*/ | tail -1)aapt2
+          verifier() {
+            apk=app/build/outputs/apk/$1/debug/app-$1-debug.apk
+            fiche=$("$outil" dump badging "$apk")
+            manifeste=$("$outil" dump xmltree --file AndroidManifest.xml "$apk")
+            grep -q "package: name='$2'" <<<"$fiche"
+            grep -q "targetSdkVersion:'36'" <<<"$fiche"
+            grep -q "https://$3/admin/" <<<"$manifeste"
+            "$outil" dump resources "$apk" | grep -F "\"site\": \"https://$3\""
+            "$outil" dump permissions "$apk"
+          }
+          verifier production fr.helmane.app app.helmane.fr
+          verifier preproduction fr.helmane.app.preprod preprod.helmane.fr
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helmane-android-essai
+          path: android/app/build/outputs/apk/*/debug/*.apk
+          retention-days: 30
+
+      - name: Versions signées
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CLE: ${{ secrets.ANDROID_CLE }}
+          ANDROID_CLE_MOT_DE_PASSE: ${{ secrets.ANDROID_CLE_MOT_DE_PASSE }}
+          ANDROID_CLE_FICHIER: ${{ runner.temp }}/helmane.keystore
+        run: |
+          if [ -z "$CLE" ]; then
+            echo "::error::Secrets ANDROID_CLE et ANDROID_CLE_MOT_DE_PASSE absents (docs/ANDROID.md)."; exit 1
+          fi
+          base64 -d <<<"$CLE" > "$ANDROID_CLE_FICHIER"
+          gradle --no-daemon assembleRelease bundleProductionRelease
+          rm -f "$ANDROID_CLE_FICHIER"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: helmane-android-signee
+          path: |
+            android/app/build/outputs/apk/*/release/*.apk
+            android/app/build/outputs/bundle/productionRelease/*.aab
+          retention-days: 30
+
+  # Construite ne veut pas dire qu'elle s'ouvre : on la lance sur un téléphone simulé.
+  ouverture:
+    needs: application
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helmane-android-essai
+          path: apk
+
+      - name: Téléphone simulé
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          bash scripts/essai_android.sh apk captures
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: helmane-android-captures
+          path: captures
+          retention-days: 30

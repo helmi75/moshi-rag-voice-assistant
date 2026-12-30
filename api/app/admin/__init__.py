@@ -1,7 +1,7 @@
 """Plateforme admin (dashboard server-rendered Jinja2 + htmx).
 
 Deux routers :
-- public_router : /admin/login (sans auth).
+- public_router : /admin/login et les fichiers de l'application installée (sans auth).
 - admin_router  : tout le reste, protégé par Depends(current_user) — l'auth est portée
   par les DÉPENDANCES, pas par un middleware : les webhooks Twilio et /ws/voice ne
   traversent aucune logique d'auth.
@@ -10,11 +10,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends
 
-from . import deps, routes_auth
+from . import deps, routes_application, routes_auth
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-public_router = routes_auth.router
+public_router = APIRouter()
+public_router.include_router(routes_auth.router)
+public_router.include_router(routes_application.public)
 
 admin_router = APIRouter(dependencies=[Depends(deps.current_user)])
 
@@ -66,6 +68,7 @@ def _include_protected_routes() -> None:
 
     admin_router.include_router(routes_salle.router)
     admin_router.include_router(routes_service.router)
+    admin_router.include_router(routes_application.router)
 
 
 _include_protected_routes()

@@ -532,6 +532,24 @@ CREATE TABLE IF NOT EXISTS reservation_tables (
 );
 CREATE INDEX IF NOT EXISTS idx_reservation_tables_table ON reservation_tables(table_id);
 """,
+    # v30 — ASSISTANTE-219 : l'application Android. `session_version` monte à chaque changement de
+    #  mot de passe et ferme les sessions ouvertes ; `appareils` : où envoyer les notifications.
+    """
+ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE IF NOT EXISTS appareils (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    adresse TEXT NOT NULL UNIQUE,
+    empreinte TEXT NOT NULL,
+    cle TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    nom TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    dernier_envoi_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_appareils_compte ON appareils(user_id);
+""",
 ]
 
 

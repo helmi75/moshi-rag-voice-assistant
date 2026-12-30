@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+{% set jeton = request.session.get('csrf', '') %}
+<h1>Notifications</h1>
+<p class="lede">Votre téléphone vous prévient à chaque réservation, commande ou message pris par Marie.
+  Le nom et le numéro du client n'y figurent jamais.</p>
+{% if message %}<p role="status" class="callout">{{ message }}</p>{% endif %}
+{% if erreur %}<p role="alert">{{ erreur }}</p>{% endif %}
+
+<article class="card" id="ce-telephone" data-cle="{{ cle }}">
+  <h2>Cet appareil</h2>
+  <p data-etat role="status">Vérification…</p>
+  <form method="post" action="/admin/notifications" hidden>
+    <input type="hidden" name="csrf_token" value="{{ jeton }}">
+    <input type="hidden" name="adresse"><input type="hidden" name="cle"><input type="hidden" name="secret">
+    <button type="submit">Activer les notifications</button>
+  </form>
+  <noscript><p>Les notifications demandent JavaScript.</p></noscript>
+</article>
+
+{% if appareils %}
+<article class="card">
+  <h2>Appareils prévenus</h2>
+  {% for a in appareils %}
+  <div class="appareil" data-appareil="{{ a.empreinte }}">
+    <div>
+      <strong>{{ a.nom }}</strong> <span class="chip" data-ici hidden>cet appareil</span><br>
+      <small>Activé le {{ a.created_at | jour_paris }}{% if a.dernier_envoi_at %}, dernière notification le
+        {{ a.dernier_envoi_at | jour_paris }} à {{ a.dernier_envoi_at | heure_paris }}{% endif %}</small>
+    </div>
+    <div class="appareil-actions">
+      <form method="post" action="/admin/notifications/{{ a.id }}/essai">
+        <input type="hidden" name="csrf_token" value="{{ jeton }}">
+        <button type="submit" class="outline">Essayer</button>
+      </form>
+      <form method="post" action="/admin/notifications/{{ a.id }}/retirer">
+        <input type="hidden" name="csrf_token" value="{{ jeton }}">
+        <button type="submit" class="outline secondary">Retirer</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</article>
+{% endif %}
+<p><small>Téléphone perdu ? <a href="/admin/compte">Changez votre mot de passe</a> : il est déconnecté et ne reçoit plus rien.</small></p>
+{% endblock %}

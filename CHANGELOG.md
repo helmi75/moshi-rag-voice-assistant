@@ -7,6 +7,25 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Application Android pour les restaurateurs (30/12/2026, ASSISTANTE-219)
+
+### Ajouté
+- **Notifications sur le téléphone** : réservation, commande, message à rappeler. Ni nom, ni numéro,
+  ni propos du client, car elles s'affichent sur un écran verrouillé. Page « Notifications » :
+  activer, essayer, retirer. Elles partent même si l'e-mail est éteint ou en panne.
+- **Page « Mon compte »** (toucher son adresse, en bas du menu) : changer son mot de passe, en donnant
+  l'actuel. Aucun écran ne le permettait.
+- **Application Android** (`android/`, `docs/ANDROID.md`) : l'admin en plein écran, sous le nom et
+  l'icône de Helmane. L'admin s'installe aussi depuis Chrome, sans passer par un fichier.
+
+### Modifié
+- On reste connecté tant qu'on ouvre l'admin au moins une fois tous les quatorze jours. Avant, le
+  mot de passe était redemandé quatorze jours après la connexion, même avec un usage quotidien.
+- **Changer de mot de passe déconnecte tous les autres appareils** et coupe leurs notifications.
+
+### Corrigé
+- Une session dont le compte avait été supprimé tournait en rond entre l'accueil et la connexion.
+
 ## Non publiée — Fermé : le dire avant de noter la commande (27/12/2026, ASSISTANTE-218)
 
 ### Corrigé
