@@ -388,11 +388,15 @@ def configuration(tenant: Tenant, prompt_systeme: str, numero_connu: bool = True
     """La session, fixée une fois pour toutes à l'ouverture : modèle, voix, format du
     téléphone, et le modèle d'arrière-plan avec nos outils."""
     qui = personnages.de(tenant)
+    if qui.homme:       # le prompt commun dit « l'assistante » : une consigne contraire à la voix
+        prompt_voix = prompt_systeme.replace("Tu es l'assistante téléphonique", "Tu es l'assistant téléphonique")
+    else:
+        prompt_voix = prompt_systeme
     return {
         "model": MODELE,
-        "instructions": (prompt_systeme + _CONSIGNES_VOIX.replace("<<accent>>", qui.accent)
+        "instructions": (qui.ouverture + prompt_voix + _CONSIGNES_VOIX.replace("<<accent>>", qui.accent)
                          + _LANGUES_VOIX.replace("<<accent_langues>>", qui.accent_langues)
-                         + (_COMMANDES_VOIX if _prend_des_commandes(tenant) else "")),
+                         + (_COMMANDES_VOIX if _prend_des_commandes(tenant) else "") + qui.rappel),
         "audio": {"format": {"type": "audio/pcmu", "rate": 8000},
                   "output": {"voice": voix_de(tenant)}},
         "delegation": delegation(prompt_systeme, numero_connu, tenant),
@@ -421,7 +425,9 @@ def delegation(prompt_systeme: str, numero_connu: bool = True,
 def accueil(tenant: Tenant) -> str:
     """Ce que l'assistante dit en décrochant : l'accueil de l'établissement, avec la
     mention d'information (`rgpd.accueil`), accordée à la voix qui la dit."""
-    return rgpd.accueil(tenant, homme=personnages.de(tenant).homme)
+    qui = personnages.de(tenant)
+    texte = rgpd.accueil(tenant, homme=qui.homme)
+    return personnages.saluer(texte) if qui.homme else texte
 
 
 async def preparer(tenant: Tenant, caller_number: Optional[str],

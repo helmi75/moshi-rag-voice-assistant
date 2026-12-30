@@ -7,6 +7,20 @@
 > pas réécrits** : les déplacer casserait toute référence existante pour un gain
 > cosmétique. `v1.0.0` marque la reprise sur une numérotation cohérente.
 
+## Non publiée — Six voix cubaines au choix, plus proches de la page d'écoute (30/12/2026, ASSISTANTE-221)
+
+### Ajouté
+- « Voix & accueil » propose Marie et les six voix cubaines de la page d'écoute : Tomás, Ramón,
+  Ernesto, Lázaro, Yoel et Osmel. Chaque extrait cubain vient d'une vraie conversation d'essai.
+
+### Corrigé
+- Tomás ne ressemblait pas à la page d'écoute : même voix, mais sa description manquait aux
+  consignes, et l'accueil commençait en français. La description est rétablie, et une voix cubaine
+  ouvre par « ¡Hola, buenas! » puis commence ses phrases par un mot d'espagnol.
+
+### Limites
+- L'accent varie d'un appel à l'autre et faiblit sur les phrases de réservation en français.
+
 ## Non publiée — Marie ou Tomás : le restaurateur choisit sa voix (30/12/2026, ASSISTANTE-220)
 
 ### Ajouté

@@ -28,7 +28,7 @@ SORTIE = "/out"
 REPLIQUES = [
     "Bonjour, je voudrais réserver une table pour deux personnes, samedi soir à vingt heures.",
     "Au nom de Martin, s'il vous plaît.",
-    "Oui, c'est bien ça.",
+    "Oui, c'est tout à fait ça, merci.",
     "Non merci, c'est tout. Au revoir.",
 ]
 SILENCE = b"\xff" * 160                      # 20 ms de silence en µ-law 8 kHz
